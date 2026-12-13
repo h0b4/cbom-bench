@@ -4,6 +4,9 @@ Can a scanner distinguish a cryptographic operation from a reference to its name
 CBOM Bench measures that distinction with machine-verifiable source fixtures.
 It runs independently of any scanner. No model or reviewer labels enter the score.
 
+See the [research agenda and roadmap](ROADMAP.md) for the verification principles,
+planned suites and next milestone.
+
 ## Run the first suite
 
 Use Python 3.11 or newer from this checkout. There are no runtime dependencies.
