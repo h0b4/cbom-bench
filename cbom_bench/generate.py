@@ -4,6 +4,8 @@ import hashlib
 import json
 from pathlib import Path
 
+from . import ROLES, USAGE
+
 NAMES = ("sha256", "sha384", "sha512")
 FORMS = (
     "direct",
@@ -36,27 +38,34 @@ def render(form, name, other, symbol):
     return programs[form]
 
 
-def generate(root: Path, seed: int):
+def generate(root: Path, seed: int, suite=USAGE):
+    if suite not in (USAGE, ROLES):
+        raise ValueError("unknown suite")
     sources = root / "sources"
     root.mkdir(parents=True, exist_ok=False)
     sources.mkdir()
     cases = {}
     for index, name in enumerate(NAMES):
-        for form in FORMS:
+        for form in (NAMES if suite == ROLES else FORMS):
             key = hashlib.sha256(f"{seed}/{name}/{form}".encode()).hexdigest()
             path = key[:16] + ".py"
-            other = NAMES[(index + 1 + int(key[16], 16) % 2) % len(NAMES)]
-            source = render(form, name, other, "f_" + key[17:25]).encode()
+            if suite == ROLES:
+                # Group by the fixed comment. The form identifies the active call.
+                source = render("mixed", form, name, "").encode()
+                claims = {"uses": [form], "mentions": [name]}
+            else:
+                other = NAMES[(index + 1 + int(key[16], 16) % 2) % len(NAMES)]
+                source = render(form, name, other, "f_" + key[17:25]).encode()
+                active = form in {"direct", "alias", "wrapper", "mixed"}
+                claims = {"uses": [name] if active else []}
             (sources / path).write_bytes(source)
             cases[path] = {
                 "sha256": hashlib.sha256(source).hexdigest(),
                 "form": form,
                 "group": name,
-                "uses": [name]
-                if form in {"direct", "alias", "wrapper", "mixed"}
-                else [],
+                **claims,
             }
-    manifest = {"suite": "python-hash-v1", "seed": seed, "cases": cases}
+    manifest = {"suite": suite, "seed": seed, "cases": cases}
     (root / "manifest.json").write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n"
     )

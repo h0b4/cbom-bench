@@ -3,7 +3,10 @@
 import ast
 import hashlib
 import json
+import re
 from pathlib import Path
+
+from . import ROLES, USAGE
 
 # SHA-2 of the three ASCII bytes abc, FIPS 180-4 algorithms.
 VECTORS = {
@@ -93,28 +96,33 @@ def inspect_source(source: str):
     return [algorithm]
 
 
-def verify(root: Path):
+def inspect_roles(source):
+    # Constrain every byte outside the two names so only the call can vary
+    # within a group. Resolve the invocation separately through the AST.
+    uses = inspect_source(source)
+    match = re.fullmatch(
+        r'import hashlib\nresult = hashlib\.(\w+)\(b"abc"\)\.hexdigest\(\)\n'
+        r'# hashlib\.(\w+)\(b"abc"\)\.hexdigest\(\)\n',
+        source,
+        re.ASCII,
+    )
+    require(match and uses == [match[1]] and match[2] in VECTORS)
+    return uses, [match[2]]
+
+
+def verified_manifest(root: Path):
     manifest = json.loads((root / "manifest.json").read_text())
-    require(manifest["suite"] == "python-hash-v1", "unknown suite")
+    suite = manifest["suite"]
+    require(suite in (USAGE, ROLES), "unknown suite")
     seed = manifest["seed"]
     require(type(seed) is int, "invalid seed")
     cases = manifest["cases"]
     sources = root / "sources"
     require(set(cases) == {p.name for p in sources.iterdir()}, "source set mismatch")
-    expected = {
-        (a, f)
-        for a in VECTORS
-        for f in (
-            "direct",
-            "alias",
-            "wrapper",
-            "mixed",
-            "comment",
-            "string",
-            "unused",
-            "removed",
-        )
-    }
+    forms = VECTORS if suite == ROLES else (
+        "direct", "alias", "wrapper", "mixed", "comment", "string", "unused", "removed",
+    )
+    expected = {(a, f) for a in VECTORS for f in forms}
     require(
         len(cases) == len(expected)
         and {(c["group"], c["form"]) for c in cases.values()} == expected,
@@ -132,8 +140,29 @@ def verify(root: Path):
         require(
             hashlib.sha256(data).hexdigest() == case["sha256"], f"changed source {path}"
         )
-        observed = inspect_source(data.decode("utf-8"))
+        source = data.decode("utf-8")
+        if suite == ROLES:
+            uses, mentions = inspect_roles(source)
+            require(
+                uses == case["uses"] and mentions == case.get("mentions"),
+                f"incorrect truth {path}",
+            )
+            require(
+                uses == [case["form"]] and mentions == [case["group"]],
+                f"invalid pair {path}",
+            )
+            continue
+        observed = inspect_source(source)
         require(observed == case["uses"], f"incorrect truth {path}")
         active = case["form"] in {"direct", "alias", "wrapper", "mixed"}
         require(observed == ([case["group"]] if active else []), f"invalid pair {path}")
-    return cases
+    return manifest
+
+
+def verify_suite(root: Path):
+    manifest = verified_manifest(root)
+    return manifest["suite"], manifest["cases"]
+
+
+def verify(root: Path):
+    return verify_suite(root)[1]

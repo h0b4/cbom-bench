@@ -1,11 +1,20 @@
 # CBOM Bench
 
-Can a scanner distinguish a cryptographic operation from a reference to its name?
-CBOM Bench measures that distinction with machine-verifiable source fixtures.
-It runs independently of any scanner. No model or reviewer labels enter the score.
+CBOM Bench helps you find where a cryptography bill of materials (CBOM)
+scanner misses real calls or reports names that appear only in text.
+Each mistake points to a small source file with an independently verified
+answer. The current suites cover three SHA-2 algorithms in Python.
 
-See the [research agenda and roadmap](ROADMAP.md) for the verification principles,
-planned suites and next milestone.
+## Start with your question
+
+| I want to… | Start here |
+| --- | --- |
+| See a scanner mistake without setting up a tool | [Run the bundled keyword scanner](#run-the-first-suite) |
+| Test my scanner on calls, wrappers and misleading names | [Connect a scanner](#connect-a-scanner) |
+| Check whether a scanner notices a changed call under an unchanged comment | [Run the roles suite](#python-hash-roles-v1) |
+| Understand why a finding was marked wrong | [Inspect the evidence](#audit-a-run) |
+| Decide whether a scanner change helped | [Compare two versions](PRODUCT.md#comparing-two-versions-today) |
+| Design a new challenge | [Read the research agenda](ROADMAP.md) |
 
 ## Run the first suite
 
@@ -17,7 +26,6 @@ python3 -m cbom_bench generate runs/demo --seed 42
 python3 -m cbom_bench verify runs/demo
 python3 -m cbom_bench keywords runs/demo/sources > runs/claims.json
 python3 -m cbom_bench score runs/demo runs/claims.json
-python3 -m unittest discover -v
 ```
 
 Installing with `python3 -m pip install .` also provides the `cbom-bench` command.
@@ -25,6 +33,11 @@ Installing with `python3 -m pip install .` also provides the `cbom-bench` comman
 The keyword baseline finds 12 genuine uses and makes 12 false claims. Expect
 precision 0.5, recall 1.0 and 12 of 24 files exactly right. The mixed cases
 show why scoring only whether a file contains *any* cryptography hides mistakes.
+
+**Inspect one mistake.** In the score output, find a failure with
+`"form": "mixed"`. Open its `path` under `runs/demo/sources/`. The algorithm
+listed in `extra` appears in a comment. The scanner found the real call too,
+so this false alarm costs precision while recall stays at 1.0.
 
 ## Python hash suite v1
 
@@ -88,11 +101,85 @@ case and its transformed case to be exactly correct. An always-silent scanner
 therefore earns no credit for preserving behavior. The report lists individual
 disagreements for diagnosis.
 
+## Python hash roles v1
+
+Does the scanner update a usage claim when only the call changes? Run this
+experiment separately from the default suite.
+
+```sh
+python3 -m cbom_bench generate runs/roles --suite python-hash-roles-v1 --seed 42
+python3 -m cbom_bench verify runs/roles
+python3 -m cbom_bench keywords runs/roles/sources --suite python-hash-roles-v1 > runs/roles.json
+python3 -m cbom_bench score runs/roles runs/roles.json
+```
+
+Each of three groups keeps one comment fixed. The starting file calls the
+algorithm named in that comment. Two more files each change just the called
+algorithm. Nine files give six directed substitutions. The seed changes only
+filenames. The verifier resolves the call through the syntax tree and checks
+the exact three-line format, including the commented example. A mention here
+means an algorithm in that comment. One algorithm can have both roles.
+
+For example, after replacing a SHA-256 call with SHA-512, the source reads
+
+```python
+import hashlib
+result = hashlib.sha512(b"abc").hexdigest()
+# hashlib.sha256(b"abc").hexdigest()
+```
+
+Give only the sources to the scanner. The adapter submits the following
+envelope with one row per actual filename. Both lists are required and follow
+the same vocabulary and completeness rules as the first suite.
+
+```json
+{
+  "suite": "python-hash-roles-v1",
+  "files": {
+    "example.py": {
+      "sha256": "replace with the digest of the file bytes",
+      "uses": ["sha512"],
+      "mentions": ["sha256"]
+    }
+  }
+}
+```
+
+Read `usage` and `mentions` separately for precision, recall and file errors.
+`role_accuracy` is the fraction of files with both lists exactly right.
+Each entry in `pairs` requires both lists correct before and after substitution.
+The keyword baseline reports every match as usage and no mentions. Expect
+usage precision 0.6, usage recall 1.0, nine missed mentions and zero passing
+pairs. These scores describe only these controlled examples.
+
+## Audit a run
+
+After verification, an evaluator can export private evidence for either suite.
+Keep this file and the manifest outside the scanner input.
+
+```sh
+python3 -m cbom_bench verify runs/roles --evidence > runs/evidence.json
+```
+
+For each discrepancy, match the filename, algorithm and role to a record.
+The record identifies the source bytes, verdict and verification function.
+Regenerate from the same revision and seed and rerun the command to check it.
+The scorer always verifies the source again and never imports this export.
+
+Coverage counts assertions separately for each role. For the roles suite,
+each static role has nine positives and 18 bounded negatives. All 27 runtime
+execution questions remain unknown because no workload ran. Those unknowns
+contribute to neither precision nor recall. A malformed fixture aborts the
+export. The original usage suite makes no comment classification claims.
+
 ## Extending the benchmark
+
+Run `python3 -m unittest discover -v` to check the benchmark itself.
+See the [product guide](PRODUCT.md) for user decisions and planned interfaces.
 
 Add independent semantic checks and deliberately broken fixtures for each new
 construct. Version the suite when its meaning or case mix changes. Future work
-includes cross-file calls, algorithm substitution, richer variants, and real
+includes cross-file calls, richer variants, and real
 scanner adapters. Keep unknowns outside the scored universe and document coverage.
 
 ## License

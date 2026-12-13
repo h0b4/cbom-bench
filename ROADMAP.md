@@ -59,19 +59,62 @@ infrastructure, physical HSMs and general SBOM benchmarking are outside it.
 | v0.5 | Controlled transformations in real-world repositories |
 | v1.0 | Stable benchmark specification and reproducible public leaderboard |
 
-## Starting point for v0.2
+## Project structure and user journey
 
-The [first suite](README.md) scores file-level usage for three SHA-2 algorithms
-in 24 Python files. It already pairs direct calls with aliases, wrappers,
-additional comments and removed calls. Changing the seed varies names and
-decoys within those fixed structures. The verifier inspects syntax and checks
-reference digests. It does not execute generated files.
+The [product guide](PRODUCT.md) maps each interface to a user decision and
+defines how to tell whether the next interface is useful.
 
-A useful next experiment is to replace SHA-256 with SHA-512 in a call while
-leaving a SHA-256 comment intact. The usage claim should move to SHA-512.
-The mention should remain SHA-256. Verify both roles independently and require
-both sides of the pair to be correct. Include a mutation test where an
-incorrect role or a stale expected algorithm causes verification to fail.
+The CLI in `cbom_bench/__main__.py` coordinates four steps. Each step has
+a boundary that a new suite must preserve.
 
-Keep the current suite reproducible. Give expanded claims a versioned contract
-and report role accuracy separately from the existing usage metric.
+1. **Generate.** A benchmark author chooses a versioned suite and seed.
+   `generate.py` writes public sources and a separate private manifest.
+2. **Verify.** `verify.py` derives claims from the artifacts independently.
+   Reject incomplete matrices, unsupported fixtures and incorrect labels.
+   `evidence.py` exports private assertions with their source digests,
+   verification methods and coverage. Runtime execution remains unknown.
+3. **Scan.** A scanner author runs a tool on the sources alone and converts
+   its public output to digest-bound claims. The keyword baseline in
+   `baseline.py` exercises this interface. Stop on skipped or failed inputs.
+4. **Score and reproduce.** `score.py` verifies again, validates every row
+   and reports errors by file and transformation. An evaluator can inspect
+   a failing pair, change the scanner and replay the same inputs. Record the
+   revision, seed, environment and tool settings alongside each report.
+
+## Growing the benchmark
+
+Keep the benchmark useful to any scanner author. Prioritize testable questions
+about code over the current weaknesses of any one tool.
+
+- **Suite authors** define the semantic scenarios, transformations and allowed
+  vocabulary before rendering sources. A new construct needs a verifier that
+  rejects both incorrect expectations and deliberately altered programs.
+- **Scanner authors** implement adapters against public scanner output. Keep
+  scanner-specific mappings and dependencies out of verification and scoring.
+- **Evaluators** freeze a suite revision and reserve unseen program structures
+  for evaluation. Publish the specification, inputs, evidence, scanner settings
+  and reports after evaluation so third parties can reproduce each score.
+
+As the suite grows, split specifications and transformations from language
+generators, keep verifiers independent, and add adapters, pinned corpus
+manifests and report exporters when their first consumers exist. Track
+verification coverage, detection quality and transformation results separately.
+A runtime observation can establish execution for a particular workload.
+Missing observations leave execution unknown.
+
+## v0.2 acceptance criteria
+
+The [runnable suites](README.md) cover these first checks in `tests/`.
+
+- Preserve the default 24-file suite, its 72 decisions and its JSON contract.
+- Cover all six directed SHA-2 substitutions with the comment held fixed.
+  A complete correct submission passes six pairs. The keyword baseline passes zero.
+- Reject stale usage, incorrect mentions and changes to a pair even when the
+  source digest and labels have been updated together.
+- Report usage and mention errors separately. Require both endpoints and
+  both roles for pair credit.
+
+Next, extend classification to strings and unused imports in a separately
+versioned suite. Then tackle cross-file resolution in v0.3 with a caller and
+provider, a verified import path and a control where the call is removed.
+Keep unresolved relationships outside the score.
