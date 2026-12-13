@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cbom-bench"
+version = "0.1.0"
+requires-python = ">=3.11"
+description = "Machine-verifiable cryptographic inventory benchmarks"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.scripts]
+cbom-bench = "cbom_bench.__main__:main"
+
+[tool.setuptools]
+packages = ["cbom_bench"]

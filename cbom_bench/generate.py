@@ -1,0 +1,63 @@
+"""Build source trees and a private statement of intent."""
+
+import hashlib
+import json
+from pathlib import Path
+
+NAMES = ("sha256", "sha384", "sha512")
+FORMS = (
+    "direct",
+    "alias",
+    "wrapper",
+    "comment",
+    "string",
+    "unused",
+    "mixed",
+    "removed",
+)
+
+
+def render(form, name, other, symbol):
+    direct = f'import hashlib\nresult = hashlib.{name}(b"abc").hexdigest()\n'
+    decoy = f'# hashlib.{other}(b"abc").hexdigest()\n'
+    programs = {
+        "direct": direct,
+        "alias": f'from hashlib import {name} as {symbol}\nresult = {symbol}(b"abc").hexdigest()\n',
+        "wrapper": (
+            f"import hashlib as {symbol}\ndef compute(data):\n"
+            f'    return {symbol}.{name}(data).hexdigest()\nresult = compute(b"abc")\n'
+        ),
+        "comment": f'# hashlib.{name}(b"abc").hexdigest()\nresult = None\n',
+        "string": f'result = "hashlib.{name}"\n',
+        "unused": f"from hashlib import {name} as {symbol}\nresult = None\n",
+        "mixed": direct + decoy,
+        "removed": "import hashlib\nresult = None\n",
+    }
+    return programs[form]
+
+
+def generate(root: Path, seed: int):
+    sources = root / "sources"
+    root.mkdir(parents=True, exist_ok=False)
+    sources.mkdir()
+    cases = {}
+    for index, name in enumerate(NAMES):
+        for form in FORMS:
+            key = hashlib.sha256(f"{seed}/{name}/{form}".encode()).hexdigest()
+            path = key[:16] + ".py"
+            other = NAMES[(index + 1 + int(key[16], 16) % 2) % len(NAMES)]
+            source = render(form, name, other, "f_" + key[17:25]).encode()
+            (sources / path).write_bytes(source)
+            cases[path] = {
+                "sha256": hashlib.sha256(source).hexdigest(),
+                "form": form,
+                "group": name,
+                "uses": [name]
+                if form in {"direct", "alias", "wrapper", "mixed"}
+                else [],
+            }
+    manifest = {"suite": "python-hash-v1", "seed": seed, "cases": cases}
+    (root / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n"
+    )
+    return manifest
