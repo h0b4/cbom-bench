@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cbom-bench"
-version = "0.1.0"
+dynamic = ["version"]
 requires-python = ">=3.11"
 description = "Machine-verifiable cryptographic inventory benchmarks"
 license = "Apache-2.0"
@@ -14,8 +14,11 @@ dependencies = []
 [project.scripts]
 cbom-bench = "cbom_bench.__main__:main"
 
-[tool.setuptools]
-packages = ["cbom_bench"]
+[tool.setuptools.dynamic]
+version = {attr = "cbom_bench.VERSION"}
+
+[tool.setuptools.packages.find]
+include = ["cbom_bench*"]
 
 [tool.setuptools.package-data]
 cbom_bench = ["explorer.html"]

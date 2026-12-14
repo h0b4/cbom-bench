@@ -1,5 +1,7 @@
 import hashlib
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -77,6 +79,45 @@ class Suite(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incorrect truth"):
             verify(self.root)
 
+    def rewrite(self, group, form, text):
+        path = next(
+            p for p, c in self.cases.items() if (c["group"], c["form"]) == (group, form)
+        )
+        (self.root / "sources" / path).write_text(text)
+        self.cases[path]["sha256"] = hashlib.sha256(text.encode()).hexdigest()
+        (self.root / "manifest.json").write_text(json.dumps(self.manifest))
+
+    def test_scenario_must_match_its_label_even_with_correct_usage(self):
+        # Every replacement keeps the verified usage and updates the digest.
+        direct = 'import hashlib\nresult = hashlib.sha256(b"abc").hexdigest()\n'
+        comment = '# hashlib.{}(b"abc").hexdigest()\n'
+        original = {
+            path: (self.root / "sources" / path).read_text() for path in self.cases
+        }
+        for form, text in [
+            ("mixed", direct),
+            ("mixed", direct + comment.format("sha256")),
+            ("mixed", direct + comment.format("md5")),
+            ("alias", direct),
+            ("wrapper", direct),
+            ("alias", 'from hashlib import sha256 as other\nresult = other(b"abc").hexdigest()\n'),
+            ("comment", "result = None\n"),
+            ("comment", comment.format("sha512") + "result = None\n"),
+            ("string", 'result = "hashlib.sha512"\n'),
+            ("unused", "from hashlib import sha512 as zz\nresult = None\n"),
+            ("removed", "import hashlib\nresult = None\n" + comment.format("sha256")),
+        ]:
+            with self.subTest(form=form, text=text):
+                self.rewrite("sha256", form, text)
+                with self.assertRaisesRegex(ValueError, "invalid scenario"):
+                    verify(self.root)
+                for path, source in original.items():
+                    case = self.cases[path]
+                    (self.root / "sources" / path).write_text(source)
+                    case["sha256"] = hashlib.sha256(source.encode()).hexdigest()
+        (self.root / "manifest.json").write_text(json.dumps(self.manifest))
+        self.assertEqual(len(verify(self.root)), 24)
+
     def test_reject_unsupported(self):
         for source in [
             "result = unknown()",
@@ -86,6 +127,17 @@ class Suite(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 inspect_source(source)
+
+    def test_sealed_seed_stays_in_the_manifest(self):
+        root = self.root.parent / "sealed"
+        cmd = [sys.executable, "-m", "cbom_bench", "generate", str(root), "--sealed"]
+        shown = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(shown), {"files": 24, "sealed": True})
+        seed = json.loads((root / "manifest.json").read_text())["seed"]
+        self.assertGreater(seed, 2**64)
+        self.assertEqual(len(verify(root)), 24)
+        both = subprocess.run(cmd + ["--seed", "1"], capture_output=True)
+        self.assertNotEqual(both.returncode, 0)
 
     def test_wrong_seed(self):
         self.manifest["seed"] += 1

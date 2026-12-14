@@ -5,9 +5,12 @@ from .verify import require, verified_manifest
 
 
 def errors(report):
-    metrics = {"uses": report.get("usage", report)}
-    if "mentions" in report:
-        metrics["mentions"] = report["mentions"]
+    if "roles" in report:
+        metrics = report["roles"]
+    else:
+        metrics = {"uses": report.get("usage", report)}
+        if "mentions" in report:
+            metrics["mentions"] = report["mentions"]
     return {
         (row["path"], role, algorithm, kind, row["form"])
         for role, result in metrics.items()
@@ -53,6 +56,15 @@ def evaluate_runs(root, runs, reference=None):
             scores[label] = score_verified(manifest, claims)
         except ValueError as exc:
             raise ValueError(f"{label}: {exc}") from exc
+    scored = {label: metrics.get("scored_roles") for label, metrics in scores.items()}
+    for label, roles in scored.items():
+        # A run that makes no claim for a role has no errors there. Subtracting
+        # it from a run that does would report fixes nobody made.
+        require(
+            roles == scored[reference],
+            f"{label}: scored roles {roles} differ from the reference "
+            f"{scored[reference]}. Compare runs that claim the same roles",
+        )
     baseline = errors(scores[reference])
     result = {
         "suite": manifest["suite"],

@@ -3,7 +3,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from . import ROLES, USAGE
+from . import ROLES, SUITES, USAGE
 from .adapters import read_json
 from .assets import catalog
 from .baseline import keywords
@@ -13,7 +13,7 @@ from .generate import generate
 from .report import report, report_runs
 from .score import score
 from .verify import verify
-from .workflow import demo, run
+from .workflow import demo, run, sealed_seed
 
 
 def comparison_inputs(args):
@@ -63,12 +63,36 @@ def main():
     guided.add_argument("path", nargs="?", type=Path, help="fresh suite directory")
     guided.add_argument("--seed", type=int, default=42)
     scanner = commands.add_parser(
-        "run", help="Evaluate Hoba using local Clef on a verified usage suite."
+        "run",
+        help="Run a scanner adapter on a verified suite and record the attempt.",
+        description="Run a scanner adapter on a verified suite. Keep its raw output, "
+        "claims, score and a record of the attempt in a fresh directory.",
+        epilog="Example: cbom-bench run SUITE --adapter cbom_bench.baseline -o runs/keywords",
     )
-    scanner.add_argument("path", type=Path)
-    scanner.add_argument("--hoba", required=True, help="Hoba CLI executable")
+    scanner.add_argument("path", type=Path, help="verified suite directory")
+    scanner.add_argument(
+        "--adapter",
+        required=True,
+        metavar="MODULE",
+        help="importable adapter module, for example scanners.semgrep",
+    )
+    scanner.add_argument(
+        "--set",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="adapter option such as a tool path. Repeat as needed",
+    )
     scanner.add_argument(
         "-o", "--output", type=Path, required=True, help="fresh result directory"
+    )
+    scanner.add_argument("--label", help="run name in reports (default: tool and version)")
+    scanner.add_argument(
+        "--repeats",
+        type=int,
+        default=1,
+        metavar="N",
+        help="independent executions, for a scanner whose output can vary",
     )
     for action, help_text in (
         ("report", "Build an offline case explorer from scanner claims."),
@@ -129,14 +153,21 @@ def main():
         if action in ("generate", "keywords"):
             cmd.add_argument(
                 "--suite",
-                choices=(USAGE, ROLES),
+                choices=SUITES,
                 default=USAGE,
-                help=f"{USAGE} tests usage (default). {ROLES} tests calls and comments.",
+                help=f"{USAGE} tests usage (default). {ROLES} tests calls and comments. "
+                "The others are described in the README.",
             )
         if action == "generate":
-            cmd.add_argument("--seed", type=int, default=42)
+            seeds = cmd.add_mutually_exclusive_group()
+            seeds.add_argument("--seed", type=int, default=42)
+            seeds.add_argument(
+                "--sealed",
+                action="store_true",
+                help="draw an unguessable seed for an evaluation and keep it in the manifest",
+            )
             cmd.add_argument(
-                "--cbom", type=Path, help="CycloneDX 1.7 asset catalog (see assets)"
+                "--cbom", type=Path, help="CycloneDX 1.7 asset catalog to check (see assets)"
             )
         if action == "verify":
             cmd.add_argument(
@@ -149,7 +180,15 @@ def main():
         if args.action == "demo":
             return demo(args.path, args.seed)
         if args.action == "run":
-            return run(args.path, args.hoba, args.output)
+            options = {}
+            for item in args.set:
+                key, separator, value = item.partition("=")
+                if not separator or not key.isidentifier() or key in options:
+                    raise ValueError(f"expected one --set KEY=VALUE per option, got {item!r}")
+                options[key] = value
+            return run(
+                args.path, args.adapter, options, args.output, args.label, args.repeats
+            )
         if args.action == "report":
             report(
                 args.path,
@@ -187,8 +226,10 @@ def main():
             cbom = read_json(args.cbom) if args.cbom else None
             if args.cbom and cbom is None:
                 raise ValueError("expected a CycloneDX catalog")
-            manifest = generate(args.path, args.seed, args.suite, cbom=cbom)
-            result = {"files": len(manifest["cases"]), "seed": args.seed}
+            seed = sealed_seed() if args.sealed else args.seed
+            manifest = generate(args.path, seed, args.suite, cbom=cbom)
+            result = {"files": len(manifest["cases"])}
+            result.update({"sealed": True} if args.sealed else {"seed": seed})
         elif args.action == "verify":
             if args.evidence:
                 result = evidence(args.path)
@@ -201,16 +242,11 @@ def main():
                 args.path,
                 read_json(args.predictions),
             )
-    except (
-        ValueError,
-        OSError,
-        subprocess.CalledProcessError,
-        SyntaxError,
-        KeyError,
-        TypeError,
-        AttributeError,
-    ) as exc:
+    except (ValueError, OSError, subprocess.SubprocessError, SyntaxError) as exc:
         parser.error(str(exc))
+    except (KeyError, TypeError, AttributeError, ImportError) as exc:
+        # Usually a malformed input file. Name the error so a real bug is visible.
+        parser.error(f"{type(exc).__name__}: {exc}")
     print(json.dumps(result, indent=2, sort_keys=True))
 
 

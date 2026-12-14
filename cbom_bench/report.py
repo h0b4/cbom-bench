@@ -3,12 +3,16 @@
 import json
 from importlib.resources import files
 
-from . import ROLES
+from . import ROLES, suites
 from .compare import errors, evaluate_runs, records
 
 
 def report_runs(root, runs, output, reference=None, *, purpose=None):
     manifest, result = evaluate_runs(root, runs, reference)
+    if suites.load(manifest["suite"]):
+        raise ValueError(
+            f"the HTML explorer does not show {manifest['suite']} yet. Omit -o for JSON"
+        )
     roles = manifest["suite"] == ROLES
     # Store each run's errors once. The viewer can pivot to any reference
     # without embedding every pairwise comparison or rerunning a scanner.
@@ -53,6 +57,9 @@ def report_runs(root, runs, output, reference=None, *, purpose=None):
 
 
 def report(root, claims, output, label, before=None, previous=None, *, purpose=None):
+    """Write the explorer where it exists. A later suite has JSON results only."""
+    if isinstance(claims, dict) and suites.load(claims.get("suite")):
+        return
     runs = {}
     if before is not None:
         runs[previous or "Before"] = before

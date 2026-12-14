@@ -6,7 +6,8 @@ import json
 import re
 from pathlib import Path
 
-from . import ROLES, USAGE
+from . import ROLES, SUITES, USAGE, suites
+from .inputs import source_files
 
 # SHA-2 of the three ASCII bytes abc, FIPS 180-4 algorithms.
 VECTORS = {
@@ -96,6 +97,43 @@ def inspect_source(source: str):
     return [algorithm]
 
 
+_CALL = r'\(b"abc"\)\.hexdigest\(\)\n'
+_DIRECT = r"import hashlib\nresult = hashlib\.(?P<a>\w+)" + _CALL
+_COMMENT = r"# hashlib\.(?P<{}>\w+)" + _CALL
+_SYMBOL = r"(?P<s>f_[0-9a-f]{8})"
+# The exact text of each scenario. Usage alone cannot tell a wrapper from a
+# direct call, or a control that lost its decoy from one that kept it.
+SHAPES = {
+    "direct": _DIRECT,
+    "alias": rf"from hashlib import (?P<a>\w+) as {_SYMBOL}\nresult = (?P=s)" + _CALL,
+    "wrapper": rf"import hashlib as {_SYMBOL}\ndef compute\(data\):\n"
+    r"    return (?P=s)\.(?P<a>\w+)\(data\)\.hexdigest\(\)\n"
+    r'result = compute\(b"abc"\)\n',
+    "comment": _COMMENT.format("a") + r"result = None\n",
+    "string": r'result = "hashlib\.(?P<a>\w+)"\n',
+    "unused": rf"from hashlib import (?P<a>\w+) as {_SYMBOL}\nresult = None\n",
+    "mixed": _DIRECT + _COMMENT.format("d"),
+    "removed": r"import hashlib\nresult = None\n",
+}
+
+
+def inspect_form(source, form, group, symbol):
+    """Check the scenario a usage case claims to be, from its bytes alone.
+
+    A removed-call control names no algorithm. Its group is a pairing label.
+    """
+    match = re.fullmatch(SHAPES[form], source, re.ASCII)
+    require(match, f"source is not a {form} case")
+    found = match.groupdict()
+    require(found.get("a", group) == group, f"{form} case names another algorithm")
+    require(found.get("s", symbol) == symbol, "identifier does not match the seed")
+    if form == "mixed":
+        require(
+            found["d"] in VECTORS and found["d"] != group,
+            "decoy must name a different in-scope algorithm",
+        )
+
+
 def inspect_roles(source):
     # Constrain every byte outside the two names so only the call can vary
     # within a group. Resolve the invocation separately through the AST.
@@ -110,12 +148,38 @@ def inspect_roles(source):
     return uses, [match[2]]
 
 
+def verify_registered(root, manifest):
+    """Derive the whole case table from the bytes and compare it with the intent."""
+    suite, seed, cases = manifest["suite"], manifest["seed"], manifest["cases"]
+    package = suites.load(suite)
+    files = source_files(root / "sources")
+    require(isinstance(cases, dict) and set(cases) == set(files), "source set mismatch")
+    for path, data in files.items():
+        require(
+            isinstance(cases[path], dict)
+            and hashlib.sha256(data).hexdigest() == cases[path].get("sha256"),
+            f"changed source {path}",
+        )
+    observed = suites.part(suite, "verify").inspect(
+        seed, {path: data.decode("utf-8") for path, data in files.items()}
+    )
+    require(set(observed) == set(cases), "incomplete suite")
+    for path, case in cases.items():
+        stated = {key: value for key, value in case.items() if key != "sha256"}
+        for role in package.ROLES:
+            require(observed[path][role] == stated.get(role), f"incorrect truth {path}")
+        require(observed[path] == stated, f"invalid scenario {path}")
+    return manifest
+
+
 def verified_manifest(root: Path):
     manifest = json.loads((root / "manifest.json").read_text())
     suite = manifest["suite"]
-    require(suite in (USAGE, ROLES), "unknown suite")
+    require(suite in SUITES, "unknown suite")
     seed = manifest["seed"]
     require(type(seed) is int, "invalid seed")
+    if suites.load(suite):
+        return verify_registered(root, manifest)
     cases = manifest["cases"]
     sources = root / "sources"
     require(set(cases) == {p.name for p in sources.iterdir()}, "source set mismatch")
@@ -130,10 +194,8 @@ def verified_manifest(root: Path):
     )
     for path, case in cases.items():
         identity = f"{seed}/{case['group']}/{case['form']}".encode()
-        require(
-            path == hashlib.sha256(identity).hexdigest()[:16] + ".py",
-            "seed or case mismatch",
-        )
+        key = hashlib.sha256(identity).hexdigest()
+        require(path == key[:16] + ".py", "seed or case mismatch")
         file = sources / path
         require(file.is_file() and not file.is_symlink() and path.endswith(".py"), path)
         data = file.read_bytes()
@@ -156,6 +218,10 @@ def verified_manifest(root: Path):
         require(observed == case["uses"], f"incorrect truth {path}")
         active = case["form"] in {"direct", "alias", "wrapper", "mixed"}
         require(observed == ([case["group"]] if active else []), f"invalid pair {path}")
+        try:
+            inspect_form(source, case["form"], case["group"], "f_" + key[17:25])
+        except ValueError as exc:
+            raise ValueError(f"invalid scenario {path}: {exc}") from exc
     return manifest
 
 

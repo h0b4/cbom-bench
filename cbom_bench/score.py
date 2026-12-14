@@ -1,10 +1,10 @@
 """File-level usage claims. Require explicit results even for silent files."""
 
-from . import ROLES, USAGE
+from . import ROLES, USAGE, suites
 from .baseline import keywords  # Preserve the original Python API.
 from .verify import VECTORS, require, verified_manifest
 
-__all__ = ["keywords", "measure", "ratio", "score", "score_verified"]
+__all__ = ["keywords", "measure", "ratio", "score", "score_registered", "score_verified"]
 
 
 def ratio(x, n):
@@ -18,6 +18,8 @@ def score(root, predictions):
 def score_verified(manifest, predictions):
     """Score one submission using the same verified snapshot as every other run."""
     suite, cases = manifest["suite"], manifest["cases"]
+    if suites.load(suite):
+        return score_registered(manifest, predictions)
     if suite == ROLES:
         require(
             isinstance(predictions, dict)
@@ -64,7 +66,76 @@ def score_verified(manifest, predictions):
     }
 
 
-def measure(cases, predictions, role, suite):
+def score_registered(manifest, predictions):
+    """Score the roles a submission claims. Leave the others unscored, never zero."""
+    suite, cases = manifest["suite"], manifest["cases"]
+    package = suites.load(suite)
+    require(
+        isinstance(predictions, dict)
+        and {"suite", "files"} <= set(predictions) <= {"suite", "files", "roles"}
+        and predictions["suite"] == suite,
+        "expected versioned submission",
+    )
+    claimed = predictions.get("roles", list(package.ROLES))
+    require(
+        isinstance(claimed, list)
+        and claimed
+        and all(isinstance(role, str) for role in claimed)
+        and len(set(claimed)) == len(claimed)
+        and set(claimed) <= set(package.ROLES),
+        "invalid role list",
+    )
+    files = predictions["files"]
+    require(
+        isinstance(files, dict) and set(files) == set(cases),
+        "expected exactly one result per source",
+    )
+    for path, case in cases.items():
+        row = files[path]
+        require(
+            isinstance(row, dict) and row.get("sha256") == case["sha256"],
+            f"stale result {path}",
+        )
+        require(set(row) == {"sha256", *claimed}, f"invalid row {path}")
+
+    pairs = suites.part(suite, "verify").pairs(cases)
+    roles, wrong = {}, {}
+    for role in package.ROLES:
+        if role in claimed:
+            report = measure(cases, files, role, suite, package.VOCABULARY)
+            wrong[role] = {failure["path"] for failure in report["failures"]}
+            report["pairs_correct"] = sum(
+                wrong[role].isdisjoint(pair["paths"]) for pair in pairs
+            )
+            roles[role] = report
+    # A total over fewer roles would share a name with a different denominator.
+    complete = len(claimed) == len(package.ROLES)
+    errors = set().union(*wrong.values())
+    return {
+        "suite": suite,
+        "files": len(cases),
+        "scored_roles": list(roles),
+        "unscored_roles": [role for role in package.ROLES if role not in roles],
+        "roles": roles,
+        "exact_files": len(cases) - len(errors) if complete else None,
+        "role_accuracy": ratio(len(cases) - len(errors), len(cases)) if complete else None,
+        "pairs_total": len(pairs),
+        "pairs_correct": sum(errors.isdisjoint(pair["paths"]) for pair in pairs)
+        if complete
+        else None,
+        "pairs": [
+            {
+                **pair,
+                "correct": {
+                    role: failed.isdisjoint(pair["paths"]) for role, failed in wrong.items()
+                },
+            }
+            for pair in pairs
+        ],
+    }
+
+
+def measure(cases, predictions, role, suite, vocabulary=tuple(VECTORS)):
     tp = fp = fn = tn = 0
     failures = []
     groups = {}
@@ -72,7 +143,7 @@ def measure(cases, predictions, role, suite):
         claims = predictions[path].get(role)
         require(
             isinstance(claims, list)
-            and all(isinstance(c, str) and c in VECTORS for c in claims)
+            and all(isinstance(c, str) and c in vocabulary for c in claims)
             and len(set(claims)) == len(claims),
             f"invalid {role} claims {path}",
         )
@@ -82,7 +153,7 @@ def measure(cases, predictions, role, suite):
         tp += len(found & truth)
         fp += len(found - truth)
         fn += len(truth - found)
-        tn += len(set(VECTORS) - found - truth)
+        tn += len(set(vocabulary) - found - truth)
         if found != truth:
             failures.append(
                 {

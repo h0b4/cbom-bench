@@ -1,21 +1,26 @@
 """Private, replayable evidence for the closed Python suites."""
 
-from . import ROLES
+from . import ROLES, suites
 from .verify import VECTORS, verified_manifest
 
 
 def evidence(root):
     manifest = verified_manifest(root)
-    methods = {"uses": "inspect_source"}
+    package = suites.load(manifest["suite"])
+    methods = {"uses": "cbom_bench.verify.inspect_source"}
+    vocabulary = VECTORS
     if manifest["suite"] == ROLES:
-        methods["mentions"] = "inspect_roles"
+        methods["mentions"] = "cbom_bench.verify.inspect_roles"
+    elif package:
+        methods = {role: f"{package.__name__}.verify.inspect" for role in package.ROLES}
+        vocabulary = package.VOCABULARY
     records = []
     coverage = {}
     for role, method in [*methods.items(), ("executed", None)]:
         counts = {"positive": 0, "negative": 0, "unknown": 0}
         coverage[role] = counts
         for path, case in sorted(manifest["cases"].items()):
-            for algorithm in VECTORS:
+            for algorithm in vocabulary:
                 status = "unknown"
                 if method:
                     status = "positive" if algorithm in case[role] else "negative"
@@ -26,7 +31,7 @@ def evidence(root):
                     "algorithm": algorithm,
                     "role": role,
                     "status": status,
-                    "verifier": f"cbom_bench.verify.{method}" if method else None,
+                    "verifier": method,
                 })
     return {
         "suite": manifest["suite"],

@@ -7,12 +7,12 @@ import unittest
 from pathlib import Path
 
 from cbom_bench import ROLES, USAGE
-from cbom_bench.adapters import hoba_rows
 from cbom_bench.assets import catalog, catalog_ids, normalize_hash
 from cbom_bench.baseline import keywords
 from cbom_bench.generate import generate
 from cbom_bench.score import score
 from cbom_bench.verify import verified_manifest
+from scanners import hoba
 
 
 class AssetCatalog(unittest.TestCase):
@@ -142,7 +142,7 @@ class AssetCatalog(unittest.TestCase):
                 for name in ("SHA-256", "sha256", "SHA384", "SHA-512/256")
             ],
         }
-        self.assertEqual(hoba_rows(result), {"a.py": {"uses": ["sha256", "sha384"]}})
+        self.assertEqual(hoba.rows(result), {"a.py": {"uses": ["sha256", "sha384"]}})
         result["occurrences"][0]["detail"]["algorithm"] = "SHA-2"
         with self.assertRaisesRegex(ValueError, "unresolved"):
-            hoba_rows(result)
+            hoba.rows(result)

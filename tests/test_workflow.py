@@ -1,19 +1,23 @@
 import copy
+import hashlib
+import io
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 from cbom_bench import ROLES
-from cbom_bench.adapters import hoba_rows, read_json, scan
+from cbom_bench.adapters import read_json, scan
 from cbom_bench.baseline import keywords
 from cbom_bench.compare import compare
 from cbom_bench.generate import generate
 from cbom_bench.report import report
 from cbom_bench.workflow import run
+from scanners import hoba, hoba_screen
 
 
 class Workflow(unittest.TestCase):
@@ -100,7 +104,7 @@ class Workflow(unittest.TestCase):
             * 2,
         }
         self.assertEqual(
-            hoba_rows(result), {"a.py": {"uses": ["sha384"]}, "b.py": {"uses": []}}
+            hoba.rows(result), {"a.py": {"uses": ["sha384"]}, "b.py": {"uses": []}}
         )
         for change in (
             {"chunks_failed": 1},
@@ -108,23 +112,114 @@ class Workflow(unittest.TestCase):
             {"files_scanned": 1},
         ):
             with self.assertRaises(ValueError):
-                hoba_rows({**result, "stats": {**result["stats"], **change}})
+                hoba.rows({**result, "stats": {**result["stats"], **change}})
         result["occurrences"][0]["detail"] = {}
         with self.assertRaisesRegex(ValueError, "unresolved"):
-            hoba_rows(result)
+            hoba.rows(result)
 
-    def test_scan_failure_has_no_score(self):
+    def test_screen_contract(self):
+        result = {
+            "tool": "hoba-sec",
+            "files": 2,
+            "signs": [
+                {"tag": "sha2", "file": "a.py", "variants": ["SHA-512", "SHA-224"]},
+                {"tag": "md5", "file": "b.py", "variants": []},
+            ],
+        }
+        names = ["a.py", "b.py"]
+        self.assertEqual(
+            hoba_screen.rows(result, names),
+            {"a.py": {"uses": ["sha512"]}, "b.py": {"uses": []}},
+        )
+        for change in ({"files": 1}, {"tool": "other"}):
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                hoba_screen.rows({**result, **change}, names)
+        result["signs"][0]["variants"] = []
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            hoba_screen.rows(result, names)
+        result["signs"][0]["file"] = "c.py"
+        with self.assertRaisesRegex(ValueError, "unexpected"):
+            hoba_screen.rows(result, names)
+
+    def test_run_records_the_attempt(self):
+        output = self.work / "run"
+        cmd = [sys.executable, "-m", "cbom_bench", "run", str(self.root)]
+        cmd += ["--adapter", "cbom_bench.baseline", "-o", str(output)]
+        subprocess.run(cmd, check=True, capture_output=True)
+        self.assertEqual(read_json(output / "claims.json"), self.claims)
+        self.assertEqual(read_json(output / "score.json")["fp"], 12)
+        record = read_json(output / "attempt.json")
+        self.assertEqual(record["schema"], "cbom-bench/attempt/v1")
+        self.assertEqual(record["outcome"], "completed")
+        self.assertEqual(record["suite"], "python-hash-v1")
+        self.assertEqual(record["scanner"]["name"], "keywords")
+        self.assertEqual(record["inputs"]["files"], 24)
+        self.assertEqual(
+            record["artifacts"]["claims.json"],
+            hashlib.sha256((output / "claims.json").read_bytes()).hexdigest(),
+        )
+        # The record travels with raw output. It names no seed, case or answer.
+        text = (output / "attempt.json").read_text()
+        for private in ('"seed"', '"form"', '"group"', '"uses"'):
+            self.assertNotIn(private, text)
+        self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
+
+    def test_scan_failure_keeps_a_record_and_no_score(self):
         output = self.work / "failed"
         with (
             patch(
-                "cbom_bench.adapters.subprocess.run",
+                "scanners.hoba.subprocess.run",
                 side_effect=subprocess.CalledProcessError(1, "hoba"),
             ),
             self.assertRaises(subprocess.CalledProcessError),
         ):
-            run(self.root, "hoba", output)
+            run(self.root, "scanners.hoba", {"executable": "hoba"}, output)
         self.assertFalse((output / "claims.json").exists())
         self.assertFalse((output / "score.json").exists())
+        record = read_json(output / "attempt.json")
+        self.assertEqual(record["outcome"], "failed")
+        self.assertIn("CalledProcessError", record["error"])
+
+    def test_run_rejects_a_missing_role_and_a_non_adapter(self):
+        roles = self.work / "roles-suite"
+        generate(roles, 1, ROLES)
+        with self.assertRaisesRegex(ValueError, "needs mentions"):
+            run(roles, "cbom_bench.baseline", {}, self.work / "no")
+        with self.assertRaisesRegex(ValueError, "not a scanner adapter"):
+            run(self.root, "cbom_bench.score", {}, self.work / "no")
+        self.assertFalse((self.work / "no").exists())
+
+    def test_repeats_report_changed_decisions(self):
+        module = self.work / "flaky_adapter.py"
+        module.write_text(
+            "from cbom_bench.baseline import keywords\n"
+            "NAME, CLAIMS, calls = 'flaky', 'test', []\n"
+            "def identity(): return {'name': NAME, 'version': '1', 'settings': {}}\n"
+            "def adapter(output):\n"
+            "    def invoke(directory):\n"
+            "        calls.append(1)\n"
+            "        rows = {k: {'uses': v['uses']} for k, v in keywords(directory).items()}\n"
+            "        if len(calls) == 2:\n"
+            "            rows = {k: {'uses': []} for k in rows}\n"
+            "        if len(calls) == 3:\n"
+            "            raise ValueError('scanner crashed')\n"
+            "        return rows\n"
+            "    return invoke\n"
+        )
+        sys.path.insert(0, str(self.work))
+        self.addCleanup(sys.path.remove, str(self.work))
+        output = self.work / "repeats"
+        with self.assertRaisesRegex(ValueError, "repeat 3"), redirect_stdout(io.StringIO()):
+            run(self.root, "flaky_adapter", {}, output, repeats=3)
+        result = read_json(output / "stability.json")
+        self.assertEqual((result["planned"], result["completed"]), (3, 2))
+        self.assertEqual(len(result["failed"]), 1)
+        # 12 false alarms in the first repeat and 12 misses in the second.
+        self.assertEqual(len(result["unstable"]), 24)
+        self.assertEqual(
+            read_json(output / "repeat-03" / "attempt.json")["outcome"], "failed"
+        )
+        self.assertEqual(read_json(output / "repeat-02" / "attempt.json")["repeat"], 2)
 
     def test_changes_even_when_totals_tie(self):
         after = copy.deepcopy(self.claims)

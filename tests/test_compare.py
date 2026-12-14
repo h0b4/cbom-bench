@@ -15,7 +15,7 @@ from cbom_bench.generate import generate
 from cbom_bench.report import report_runs
 from cbom_bench.score import score
 from cbom_bench.verify import verified_manifest
-from examples.keywords_code_only import keywords_code_only
+from scanners.keywords_code_only import keywords_code_only
 
 
 class RunComparison(unittest.TestCase):

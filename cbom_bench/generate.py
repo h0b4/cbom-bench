@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import ROLES, USAGE
+from . import ROLES, SUITES, USAGE, suites
 from .assets import HASH_IDS, catalog_ids
 
 FORMS = (
@@ -39,14 +39,20 @@ def render(form, name, other, symbol):
 
 
 def generate(root: Path, seed: int, suite=USAGE, *, cbom=None):
-    if suite not in (USAGE, ROLES):
+    if suite not in SUITES:
         raise ValueError("unknown suite")
     names = HASH_IDS if cbom is None else catalog_ids(cbom)
+    built = suites.part(suite, "generate").build(seed) if suites.load(suite) else {}
     sources = root / "sources"
     root.mkdir(parents=True, exist_ok=False)
     sources.mkdir()
     cases = {}
-    for index, name in enumerate(names):
+    for path, (source, intent) in built.items():
+        file = sources / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(source)
+        cases[path] = {"sha256": hashlib.sha256(source).hexdigest(), **intent}
+    for index, name in enumerate(() if built else names):
         for form in (names if suite == ROLES else FORMS):
             key = hashlib.sha256(f"{seed}/{name}/{form}".encode()).hexdigest()
             path = key[:16] + ".py"
