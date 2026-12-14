@@ -34,7 +34,8 @@ claims are wrong. This is why a user needs both the summary and the example.
 | --- | --- | --- |
 | [Quickstart](README.md#run-the-first-suite) | Can I try this without installing a scanner? | Run the bundled baseline and check the expected counts. |
 | [CycloneDX generation catalog](README.md#generate-with-cyclonedx) | Which assets does the suite exercise? | Inspect the catalog, check variant names and generate the scenarios. |
-| CLI | What can I test? | Use `--help` to find the steps. Choose usage for calls versus decoys, or roles for a call that changes under a fixed comment. |
+| CLI | What can I test? | Use `--help` to find the steps. Choose usage for calls versus decoys, roles for a call that changes under a fixed comment, or semantics to separate calls, imports and mentions. |
+| [Run command and adapters](README.md#run-a-scanner) | How does an installed tool do, and what exactly ran? | Run an adapter module. Keep the attempt record with the raw output. Read the adapter's claim rule before the score. |
 | Source directory and [JSON contract](README.md#connect-a-scanner) | How do I bring my tool? | Scan only the sources. Convert public findings to complete, digest-bound rows. Start with usage if the tool cannot classify comments. |
 | Score JSON | What was wrong? | Open a failure by path. `extra` lists false claims and `missing` lists missed ones. Inspect the corresponding source. |
 | [CLI comparison and offline report](README.md#compare-runs) | Did a change fix the mistake on these inputs? | Choose a reference, open a change count and compare every submission with the verified answer. |
@@ -55,6 +56,8 @@ claims are wrong. This is why a user needs both the summary and the example.
    Check that real SHA-256 calls still pass elsewhere.
 4. Report invalid runs separately. A skipped file, an unsupported capability
    and a completed scan with zero claims have different meanings.
+5. Repeat a scanner whose output can vary. Count a fix or a regression only
+   when every repeat agrees. Report the rest as unstable.
 
 Use the [comparison command](README.md#compare-runs) to inspect all runs on each
 file. Results describe the tested cases. The current Python suites cannot
@@ -75,14 +78,16 @@ reader find the relevant history and decide which results belong together.
 
 ## Standalone interfaces and publication
 
-| Priority | Interface | What success looks like |
+| Status | Interface | What success looks like |
 | --- | --- | --- |
-| P0 prototype | Guided demo | A newcomer sees a real mistake and a replay command without scanner setup. |
-| P0 prototype | Offline HTML explorer | A user can filter failures, inspect source and claims, and check evidence without a server. |
-| P1 prototype | Python adapter SDK and Hoba CLI | A developer can submit a complete scan without exposing truth to the scanner. |
-| P1 prototype | Local comparison | A developer can identify fixes and regressions even when totals tie. |
-| P2 planned | CI integration | Teams can set regression thresholds and distinguish invalid scans from failed quality checks. |
-| P2 planned | Public results and datasets | Evaluators can filter by capability, inspect coverage and replay comparable evaluations. |
+| Available | Guided demo | A newcomer sees a real mistake and a replay command without scanner setup. |
+| Available | Offline HTML explorer | A user can filter failures, inspect source and claims, and check evidence without a server. |
+| Available | Python adapter SDK and `run` with adapter modules | A developer can submit a complete scan without exposing truth to the scanner, and every attempt leaves a record. |
+| Available | Local comparison | A developer can identify fixes and regressions even when totals tie. |
+| Planned | CI integration | Teams can set regression thresholds and distinguish invalid scans from failed quality checks. |
+| Planned | Public results and datasets | Evaluators can filter by capability, inspect coverage and replay comparable evaluations. |
+
+Delivery order lives in one place, the [roadmap](ROADMAP.md#milestones).
 
 The [platform delivery plan](ROADMAP.md#platform-delivery) tracks the
 catalog and history screens separately from the working CLI prototypes.

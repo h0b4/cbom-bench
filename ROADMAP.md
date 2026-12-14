@@ -28,6 +28,13 @@ outperforms hoba should be able to demonstrate that on equal terms.
   configuration. Reserve fresh scenario structures for evaluation to discourage
   overfitting. Publish specifications, datasets and results so others can replay
   completed evaluations.
+- State what a private manifest protects. The generator is public, so anyone
+  who knows the seed can rebuild the answers, and a small seed can be recovered
+  from filenames. A development run uses a public seed. An evaluation uses a
+  [sealed seed](README.md#public-seeds-and-sealed-runs) and publishes the
+  manifest afterwards. Fixed program shapes stay recognisable until suites
+  vary structure. Until then a score on a public suite is an upper bound for
+  unseen code.
 
 ## Questions to measure
 
@@ -50,14 +57,21 @@ infrastructure, physical HSMs and general SBOM benchmarking are outside it.
 
 ## Milestones
 
-| Release | Goal |
-| --- | --- |
-| v0.1 | Python generator, independent verification engine and positive and negative controls |
-| v0.2 | Metamorphic testing and semantic classification |
-| v0.3 | Cross-file resolution and behavioral verification |
-| v0.4 | Java, Go, JavaScript, C and C++ suites |
-| v0.5 | Controlled transformations in real-world repositories |
-| v1.0 | Stable benchmark specification and reproducible public leaderboard |
+Each milestone names how its answers are established. A milestone without a
+workable oracle is not ready to start.
+
+| Release | Goal | How answers are established | Status |
+| --- | --- | --- | --- |
+| v0.1 | Python generator, independent verification engine and positive and negative controls | A closed static evaluator resolves calls in the syntax tree. | Done |
+| v0.2 | Metamorphic testing and semantic classification | The same evaluator, plus the exact text of every scenario. | Done with the roles and semantics suites |
+| v0.3 | Cross-file resolution and behavioral verification | Static import resolution, plus one run of each verified file with the hash constructors instrumented. The two answers must agree. | First suite and first workload available |
+| v0.4 | Java, Go, JavaScript, C and C++ suites | One closed evaluator per language. A verifier may need that language's parser or toolchain. The core package and the Python suites stay free of dependencies. A suite whose verifier cannot run is unverified and unscored. | Planned |
+| v0.5 | Controlled transformations in real-world repositories | Score only the planted change, checked by a rule on the patch itself. Everything else in the repository stays unknown. | Planned |
+| v1.0 | Stable benchmark specification and reproducible public leaderboard | Frozen suites with sealed seeds. A published result is one the evaluator ran or reproduced. | Planned |
+
+The package version follows these milestones. Version 0.2 implements v0.2 and
+the first v0.3 step. A suite ID carries its own version and changes only when
+that suite's meaning or case mix changes.
 
 ## Project structure and user journey
 
@@ -71,23 +85,36 @@ a boundary that a new suite must preserve.
 
 1. **Generate.** A benchmark author chooses a versioned suite and seed.
    `generate.py` writes public sources and a separate private manifest.
-2. **Verify.** `verify.py` derives claims from the artifacts independently.
-   Reject incomplete matrices, unsupported fixtures and incorrect labels.
-   `evidence.py` exports private assertions with their source digests,
-   verification methods and coverage. Runtime execution remains unknown.
-3. **Scan.** A scanner author runs a tool on the sources alone and converts
-   its public output to digest-bound claims. The keyword baseline in
-   `baseline.py` exercises this interface. Stop on skipped or failed inputs.
+   Suites added after v1 are packages under `suites/` with their own
+   generator and verifier modules.
+2. **Verify.** `verify.py` derives claims and scenarios from the artifacts
+   independently. Reject incomplete matrices, unsupported fixtures, incorrect
+   labels and files that do not match their scenario. `evidence.py` exports
+   private assertions with their source digests, verification methods and
+   coverage. Runtime execution stays unknown unless a workload ran.
+3. **Scan.** `run` executes an adapter module on the sources alone, converts
+   the tool's public output to digest-bound claims and writes a record of
+   the attempt. Adapters live in `scanners/`, outside the benchmark package.
+   The keyword baseline in `baseline.py` exercises this interface. Stop on
+   skipped or failed inputs.
 4. **Score and reproduce.** `score.py` verifies again, validates every row
    and reports errors by file and transformation. An evaluator can inspect
-   a failing pair, change the scanner and replay the same inputs. Record the
-   revision, seed, environment and tool settings alongside each report.
+   a failing pair, change the scanner and replay the same inputs. The attempt
+   record holds the benchmark revision, input digest, environment and tool
+   settings. The seed stays in the private manifest.
 
 ## Platform delivery
 
-These priorities govern the platform. The research milestones above govern
-what the benchmark can verify. Adding a catalog leaves the existing suite
-definitions, submission formats and offline comparison commands intact.
+The research milestones above come first. They decide what the benchmark can
+verify, and a history of results is only as useful as the cases behind it.
+The priorities below order work inside the platform. Adding a catalog leaves
+the existing suite definitions, submission formats and offline comparison
+commands intact.
+
+One piece of the platform is already in the CLI. `run` writes the
+[portable attempt record](README.md#run-a-scanner) that the catalog will
+import. Start the catalog once two benchmark releases and two builds of one
+scanner exist to compare. Until then the remaining rows wait.
 
 | Priority | Deliverable | Proof it works |
 | --- | --- | --- |
@@ -125,9 +152,11 @@ verification coverage, detection quality and transformation results separately.
 A runtime observation can establish execution for a particular workload.
 Missing observations leave execution unknown.
 
-## v0.2 acceptance criteria
+## Acceptance criteria
 
-The [runnable suites](README.md) cover these first checks in `tests/`.
+The [runnable suites](README.md) cover these checks in `tests/`.
+
+**v0.2**
 
 - Preserve the default 24-file suite, its 72 decisions and its JSON contract.
 - Cover all six directed SHA-2 substitutions with the comment held fixed.
@@ -137,7 +166,28 @@ The [runnable suites](README.md) cover these first checks in `tests/`.
 - Report usage and mention errors separately. Require both endpoints and
   both roles for pair credit.
 
-Next, extend classification to strings and unused imports in a separately
-versioned suite. Then tackle cross-file resolution in v0.3 with a caller and
-provider, a verified import path and a control where the call is removed.
-Keep unresolved relationships outside the score.
+- Reject a usage case whose text is not its scenario, even when the usage
+  answer and digest were updated to match.
+- Score calls, imports and mentions as separate roles in the semantics suite.
+  Leave a role the scanner does not claim unscored.
+
+**v0.3**
+
+- Resolve a caller's import to a sibling provider file and require that file
+  to define the imported function. Reject an import that resolves nowhere.
+- Score `uses` for the file that makes the call and `provides` for the file
+  that defines it. Keep a provider's reachability from other entry points
+  outside the score.
+- Hold two providers with the same function name fixed and change only the
+  import path. The used algorithm must follow the path. The keyword baseline
+  passes zero of 12 pairs.
+- Run every verified file once with `verify --execute` and require the
+  observed calls to equal the static usage answer in every suite. A file that
+  cannot run stays unknown.
+
+Next, add a module between caller and provider, a call inside a function the
+caller never invokes and a workload whose argument selects the algorithm.
+Vary program structure under a sealed seed. Then grow recognition beyond
+hashes with ciphers, modes and key sizes, which the
+[libraries suite](README.md#python-hash-libraries-v1) shows current tools
+detect unevenly.

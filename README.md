@@ -3,7 +3,8 @@
 CBOM Bench helps you find where a cryptography bill of materials (CBOM)
 scanner misses real calls or reports names that appear only in text.
 Each mistake points to a small source file with an independently verified
-answer. The current suites cover three SHA-2 algorithms in Python.
+answer. The current suites are Python programs that call, import or only
+name a hash algorithm, in one file or across two.
 
 The CLI and offline reports work independently. The [platform specification](PLATFORM.md)
 defines the planned history of scans, benchmark releases and evaluations.
@@ -41,6 +42,10 @@ All three views use the same scores and reference run.
 | --- | --- |
 | See a scanner mistake without setting up a tool | [Try the demo](#try-it-in-one-command) |
 | Test my scanner on calls, wrappers and misleading names | [Connect a scanner](#connect-a-scanner) |
+| Run an installed scanner and keep a record of the attempt | [Run a scanner](#run-a-scanner) |
+| Separate calls from imports and from names in text | [Run the semantics suite](#python-hash-semantics-v1) |
+| Follow a call through an import into another file | [Run the cross-file suite](#python-hash-cross-file-v1) |
+| Compare tools whose rules cover different libraries | [Run the libraries suite](#python-hash-libraries-v1) |
 | Check a CycloneDX asset catalog against the Python suites | [Generate with CycloneDX](#generate-with-cyclonedx) |
 | Check whether a scanner notices a changed call under an unchanged comment | [Run the roles suite](#python-hash-roles-v1) |
 | Understand why a finding was marked wrong | [Inspect the evidence](#audit-a-run) |
@@ -89,6 +94,9 @@ Expect 24 verified files. Add `--suite python-hash-roles-v1` to the
 Omitting `--cbom` uses the same built-in asset list. Keep the catalog
 outside `sources/`. Pass only the generated sources to the scanner.
 
+The v1 profile has exactly one valid catalog, so `--cbom` is a conformance
+check. It cannot select other algorithms or change either suite.
+
 The v1 generation profile reads the top-level `components` list. Supply one
 `cryptographic-asset` with `cryptoProperties.assetType` set to `algorithm`
 for each of SHA-256, SHA-384 and SHA-512. Names accept either `SHA-256` or
@@ -98,35 +106,83 @@ fail before generation. Optional `algorithmProperties` fields must match
 the catalog.
 
 This check covers the generation profile only. It does not validate arbitrary
-BOMs or import findings. The catalog lists the algorithms to exercise. The
+BOMs or import findings. The catalog's fields were compared by hand with the
+published CycloneDX 1.7 schema and registry on 2026-12-14. The tests do not
+validate against that schema, because doing so needs a third-party validator. The catalog lists the algorithms to exercise. The
 suite decides where to place calls, aliases, comments and decoys. The verifier
 derives usage and mentions from source. See the
 [platform compatibility policy](PLATFORM.md#cyclonedx-compatibility).
 
-## Run Hoba locally
+## Run a scanner
 
-This optional example needs a Hoba CLI and local Clef at
-`http://localhost:30000`. Use fresh output paths. The first command creates
-both a verified usage suite and a keyword submission for comparison.
+`run` executes one scanner adapter on a verified suite. The scanner gets a
+temporary copy of the sources and nothing else. Results go to a fresh directory.
 
 ```sh
-python3 -m cbom_bench demo runs/example
-python3 -m cbom_bench run runs/example --hoba ../hoba-sec/.venv/bin/hoba -o runs/local
+python3 -m cbom_bench generate runs/demo --seed 42
+python3 -m cbom_bench run runs/demo --adapter cbom_bench.baseline -o runs/keywords
 ```
 
-The built-in adapter uses the public `hoba scan` command at standard depth
-with caching disabled. It passes a temporary copy of the sources only.
-It retains the raw findings, normalized claims, score and HTML report in
-the output directory. Keep all these artifacts private during evaluation.
+| File | Content |
+| --- | --- |
+| `attempt.json` | What ran on which bytes: the tool's name, version and settings, the adapter and its claim rule, the benchmark version and commit, a digest of the input inventory, timestamps, the outcome and a digest of every other file. |
+| `raw/` | The scanner's own output, unmodified. |
+| `claims.json` | Normalized, digest-bound claims. |
+| `score.json` and `report.html` | The score and the offline explorer. |
 
-The adapter treats each reported SHA-2 occurrence with a specific in-scope
-algorithm as a usage claim. Repeated occurrences collapse to one claim per
-file and algorithm. Other families are outside this suite. Failed chunks,
-skipped files, missing results and unresolved SHA-2 variants stop the run.
-The adapter uses the catalog's name mapping and excludes the out-of-scope
-variants `SHA-224`, `SHA-512/224` and `SHA-512/256`.
-This is an interpretation of the inventory output. Hoba does not supply a
-separate comment role, so this adapter supports only the usage suite.
+A failed or incomplete scan still leaves `attempt.json` with the error. It
+leaves no claims and no score. The record names no seed, case label or expected
+answer, so it can travel with the raw output. Keep the other files private
+during evaluation.
+
+Add `--repeats N` for a scanner whose output can vary. Each repeat gets its
+own directory and record. `stability.json` counts how often each error
+appeared and lists the decisions that changed between repeats. A failed repeat
+stays on disk and the command exits with an error after the planned repeats.
+
+An adapter is an importable Python module. Pass tool locations and settings
+with `--set KEY=VALUE`. Each module's docstring lists its options.
+
+| Adapter | Tool |
+| --- | --- |
+| `cbom_bench.baseline` | Bundled keyword search |
+| `scanners.keywords_code_only` | Keyword search over Python identifiers only |
+| `scanners.hoba` | Hoba scan with its classifier server |
+| `scanners.hoba_screen` | Hoba's keyword screen alone |
+| `scanners.cbomkit` | CBOMkit action scanner |
+| `scanners.cdxgen` | cdxgen `cbom` |
+| `scanners.semgrep` | Semgrep with a local rule directory |
+
+For example, with a Hoba checkout beside this one and its classifier running
+at `http://localhost:30000`, run
+
+```sh
+python3 -m cbom_bench run runs/demo --adapter scanners.hoba \
+  --set executable=../hoba-sec/.venv/bin/hoba -o runs/hoba
+```
+
+The modules under `scanners/` live outside the benchmark package. None is
+needed for the baseline and none is imported by verification or scoring. Run
+them from this checkout. Rule packs and tools with restrictive licences stay
+outside the repository and are passed as options.
+
+**Read what an adapter counts.** Each module states in `CLAIMS` which tool
+output becomes a claim, and `run` copies that sentence into the attempt
+record. An inventory scanner lists an algorithm for a file without saying
+whether the code calls it. Its adapter here counts the listing as a usage
+claim. Read such a score as how often a listing coincides with a call. The
+[semantics suite](#python-hash-semantics-v1) shows which kinds of text the
+tool lists. A tool with no rule for a construct completes with zero claims.
+That is a valid result with undefined precision, and the attempt record
+shows the scan completed.
+
+**Bring your own tool.** Write a module with `NAME`, `CLAIMS`,
+`identity(**options)` and `adapter(output, **options)`. `identity` returns the
+tool's name, version and every setting that affects results. `adapter`
+returns a callable that scans a directory, keeps raw output under `output` and
+returns completed rows as described under
+[Python adapter SDK](#python-adapter-sdk). Accept a `vocabulary` option to
+receive the suite's algorithm identifiers.
 
 ## Compare runs
 
@@ -146,7 +202,7 @@ the keyword scanner that looks only at Python identifiers. This skips
 strings and comments. It still sees unused imports.
 
 ```sh
-python3 -m examples.keywords_code_only runs/demo/sources > runs/revised.json
+python3 -m scanners.keywords_code_only runs/demo/sources > runs/revised.json
 python3 -m cbom_bench compare runs/demo \
   --run "Keywords original=runs/claims.json" \
   --run "Keywords revised=runs/revised.json" \
@@ -162,14 +218,14 @@ Select **9** under **Fixed** to see which files improved. The three
 ### Include more runs
 
 Repeat `--run NAME=PATH` for every additional submission. For example,
-after the revision example and the optional [Hoba run](#run-hoba-locally),
+after the revision example and the optional [Hoba run](#run-a-scanner),
 include Hoba on the same seed 42 inputs.
 
 ```sh
 python3 -m cbom_bench compare runs/demo \
   --run "Keywords original=runs/claims.json" \
   --run "Keywords revised=runs/revised.json" \
-  --run "Hoba=runs/local/claims.json" \
+  --run "Hoba=runs/hoba/claims.json" \
   --reference "Keywords revised" \
   --purpose "Which runs distinguish calls from comments, strings and unused imports?" \
   -o runs/changes.html
@@ -179,6 +235,11 @@ Each run is scored against the independently verified source. An incomplete
 submission or a mismatched file digest stops the comparison. Record exact
 versions and settings with your submissions. Labels and `--purpose` provide
 context for readers and have no effect on scores.
+
+On a suite with several roles, every run must claim the same roles. A run
+that makes no claim for a role has no errors there, so subtracting it from a
+run that does would report fixes nobody made. The command stops and names
+the difference.
 
 The **reference run** defaults to the first named input. Use the picker
 in any view to switch it. Read each row relative to that reference.
@@ -194,7 +255,8 @@ In Inspector, **Runs disagree** finds files with differing claims.
 
 Omit `-o` and `--purpose` for JSON. The output includes the suite, seed,
 reference and ordered runs. Each run contains its label, metrics and changes
-(`fixed`, `new`, `unchanged`). The reference has `changes: null`.
+(`fixed`, `new`, `unchanged`). The reports call `unchanged` errors
+**Persistent**. The reference has `changes: null`.
 The original `compare SUITE BEFORE.json AFTER.json` shorthand still produces
 the original two-file JSON using the same calculations.
 
@@ -250,10 +312,29 @@ operation against fixed SHA-2 digests for the bytes `abc`. It never executes
 fixture source. Unsupported syntax stops scoring. Negative assertions are
 valid only within this restricted language and algorithm set.
 
+The verifier also matches every file against the exact text of its scenario
+and its seed-derived identifier. A wrapper replaced by a direct call, or a
+mixed case that lost its comment, fails even when the usage answer and the
+digest were updated to match. A removed-call control names no algorithm, so
+its group is a pairing label.
+
 This checks source semantics and the local digest implementation. It provides
-no runtime trace of the fixture, proof about arbitrary Python, or estimate of
-production accuracy. Source hashes detect drift against a trusted manifest.
+no proof about arbitrary Python or estimate of production accuracy. A runtime
+trace is a [separate optional step](#audit-a-run). Source hashes detect drift against a trusted manifest.
 For independent reproduction regenerate from a pinned revision and seed.
+
+### Public seeds and sealed runs
+
+The generator is public and deterministic. Anyone who knows the seed can
+rebuild the manifest, and a small seed can be recovered from the filenames
+alone. Keeping `manifest.json` away from an honest scanner prevents
+accidents. It does not stop a tool built to recognise the benchmark.
+
+For an evaluation, generate with `--sealed` in place of `--seed`. This draws
+a 128-bit seed, stores it in the private manifest and prints no seed. Publish
+the manifest afterwards so others can replay the run. A sealed seed hides
+filenames and identifiers. The program shapes stay public, so treat a score on
+these suites as an upper bound for unseen code.
 
 ### Connect a scanner
 
@@ -301,7 +382,9 @@ Raise on scan failure or incomplete coverage. Only emit an empty list for a
 confirmed completed input. The SDK checks filenames and binds claims to the
 input bytes. It cannot prove that an adapter actually ran a scanner. For the
 roles suite, pass `suite="python-hash-roles-v1"` to `scan` and include both
-`uses` and `mentions` in each callback row.
+`uses` and `mentions` in each callback row. For a later suite, return any of
+its roles, the same ones for every file. `scan` records them in the
+submission and the scorer leaves the others unscored.
 
 ### Metrics
 
@@ -310,7 +393,8 @@ and recall is TP / (TP + FN). Undefined ratios appear as JSON null. An exact fil
 has every expected claim and no extras. Each paired check requires both the direct
 case and its transformed case to be exactly correct. An always-silent scanner
 therefore earns no credit for preserving behavior. The report lists individual
-disagreements for diagnosis.
+disagreements for diagnosis. The three removed-call controls are identical
+bytes, so one false claim on a bare `import hashlib` counts three times.
 
 ## Python hash roles v1
 
@@ -364,6 +448,119 @@ The keyword baseline reports every match as usage and no mentions. Expect
 usage precision 0.6, usage recall 1.0, nine missed mentions and zero passing
 pairs. These scores describe only these controlled examples.
 
+## Python hash semantics v1
+
+Does the scanner separate a call from an import and from a name in text?
+This suite scores three roles for every file and algorithm.
+
+| Role | A file has it when |
+| --- | --- |
+| `uses` | module-level code calls the algorithm |
+| `imports` | a `from hashlib import` statement binds the algorithm, called or not |
+| `mentions` | a comment or a string literal names the algorithm |
+
+```sh
+python3 -m cbom_bench generate runs/semantics --suite python-hash-semantics-v1 --seed 42
+python3 -m cbom_bench verify runs/semantics
+python3 -m cbom_bench run runs/semantics --adapter cbom_bench.baseline -o runs/semantics-keywords
+```
+
+Ten forms for each of three algorithms give 30 files and 90 decisions per
+role. Seven paired checks per algorithm start from one file and change one
+thing. They remove the call and keep the import, add an unused import, add a
+string or a comment naming another algorithm, add a string naming the called
+algorithm, turn a string into a comment, or add every role at once. The seed
+chooses filenames, one identifier per algorithm and which other algorithm
+each added role names. One algorithm can have several roles in a file.
+
+A submission names the suite and may list the roles it claims.
+
+```json
+{
+  "suite": "python-hash-semantics-v1",
+  "roles": ["uses"],
+  "files": {
+    "example.py": {
+      "sha256": "replace with the digest of the file bytes",
+      "uses": ["sha256"]
+    }
+  }
+}
+```
+
+Omit `roles` to claim all three. Every row carries exactly the claimed
+roles. The score reports each claimed role under `roles` with its own counts,
+exact files and pairs, and lists the rest under `unscored_roles`. An unclaimed
+role is never scored as zero. The top-level `exact_files`, `role_accuracy`
+and `pairs_correct` are null unless every role is claimed, because a total
+over fewer roles would put a different denominator under the same name.
+
+The keyword baseline claims usage only. Expect usage precision 0.467, recall
+1.0, nine of 30 files exact for usage and three of 21 usage pairs.
+
+## Python hash cross-file v1
+
+Does the scanner follow an import to the file that makes the call? Run this
+experiment separately from the other suites.
+
+```sh
+python3 -m cbom_bench generate runs/crossfile --suite python-hash-crossfile-v1 --seed 42
+python3 -m cbom_bench verify runs/crossfile
+python3 -m cbom_bench run runs/crossfile --adapter cbom_bench.baseline -o runs/crossfile-keywords
+```
+
+Each case is a project directory with a caller `app.py` and one or two
+provider modules. A provider defines one function that calls a `hashlib`
+constructor. The caller imports that function and calls it. Every file is
+scored for two roles. `uses` means that running the file on its own, with its
+sibling modules importable, invokes the algorithm. `provides` means the file
+defines a function whose body calls the constructor. The call counts for the
+caller. A provider that is never called at module level uses nothing.
+
+Three groups each hold six projects, for 42 files and 252 decisions. Three
+projects import the function directly, through its module and under an alias.
+One keeps the import and removes the call. Two place a second provider beside
+the first with the same function name and a different algorithm. The caller
+imports from one module, then from the other, and its usage must follow the
+import path. The seed changes only directory, module, function and alias names.
+
+The verifier resolves each import to a sibling file, requires that file to
+define the imported function and checks the exact text of every file. Twelve
+pairs each list every file of both projects. Whether a provider is reachable
+from some other entry point is not scored.
+
+The keyword baseline claims usage in all 24 providers and in no caller.
+Expect usage precision 0.0, recall 0.0, three exact files and zero passing
+pairs. These scores describe only these controlled examples.
+
+## Python hash libraries v1
+
+Can a scanner recognise the same hash through two Python libraries?
+Run this experiment separately from the default suite.
+
+```sh
+python3 -m cbom_bench generate runs/libraries --suite python-hash-libraries-v1 --seed 42
+python3 -m cbom_bench verify runs/libraries
+python3 -m cbom_bench run runs/libraries --adapter cbom_bench.baseline -o runs/libraries-keywords
+```
+
+Each of five groups uses one algorithm from MD5, SHA-1, SHA-256, SHA-384
+and SHA-512. Three files compute the digest of the bytes `abc`. One calls
+the named `hashlib` constructor, one passes the name to `hashlib.new`
+and one uses the PyCA `cryptography` package. Two controls retain the
+imports and comment out the calls.
+
+The 25 files give 125 usage decisions and 20 paired checks. Changing the
+library or passing the name as a string preserves usage. Commenting out
+a call clears it. Each pair requires both files exactly right.
+
+The verifier checks the syntax tree, comment tokens and known digests.
+It needs only the standard library. The seed changes only filenames.
+
+The keyword baseline recognises the three SHA-2 names everywhere,
+including comments. Expect precision 0.6, recall 0.6, 13 exact files
+and six passing pairs.
+
 ## Audit a run
 
 After verification, an evaluator can export private evidence for either suite.
@@ -379,10 +576,24 @@ Regenerate from the same revision and seed and rerun the command to check it.
 The scorer always verifies the source again and never imports this export.
 
 Coverage counts assertions separately for each role. For the roles suite,
-each static role has nine positives and 18 bounded negatives. All 27 runtime
-execution questions remain unknown because no workload ran. Those unknowns
+each static role has nine positives and 18 bounded negatives. Without a
+workload all 27 runtime execution questions remain unknown. Those unknowns
 contribute to neither precision nor recall. A malformed fixture aborts the
 export. The original usage suite makes no comment classification claims.
+
+Add `--execute` to also run the fixtures. After static verification has
+accepted every byte, `verify SUITE --execute` runs each file once in an
+isolated child interpreter from a temporary copy of the sources. The workload
+is `run-module-as-main`. The module is executed once as the entry point with
+its directory importable, and nothing else is called. The command records
+which `hashlib` constructors were invoked and stops if they differ from the
+statically verified usage. With `--evidence --execute` the `executed` role is
+positive for an observed call and negative when the file ran to completion
+without one. A negative holds for this workload only. A file that imports a
+package outside the standard library stays unknown, whether or not the package
+is installed. Nothing is executed without the flag or when verification fails.
+The child interpreter is isolated from user settings. It is not a sandbox.
+Safety rests on the verifier accepting only the exact text of each scenario.
 
 ## Extending the benchmark
 
@@ -390,7 +601,10 @@ Run `python3 -m unittest discover -v` to check the benchmark itself.
 See the [product guide](PRODUCT.md) for user decisions and planned interfaces.
 
 Add independent semantic checks and deliberately broken fixtures for each new
-construct. Version the suite when its meaning or case mix changes. Future work
+construct. Version the suite when its meaning or case mix changes. A new suite
+is a package under `cbom_bench/suites/` with separate `generate` and `verify`
+modules and one line in the registry. Its verifier derives the whole case
+table from the bytes and never imports the generator. Future work
 includes cross-file calls, richer variants, and additional
 scanner adapters. Keep unknowns outside the scored universe and document coverage.
 

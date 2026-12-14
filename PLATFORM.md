@@ -1,9 +1,11 @@
 # CBOM Bench platform specification
 
-**Design agreed for planning. Implementation pending.** The platform keeps the
-history of experiments. The [standalone CLI](README.md#compare-runs) already
-compares named submissions on one verified suite and produces offline reports.
-It remains usable without a catalog, server, account or network connection.
+**Design agreed for planning. Implementation pending**, with one exception:
+the CLI already writes the [portable attempt record](#cli-and-platform-boundary).
+The platform keeps the history of experiments. The
+[standalone CLI](README.md#compare-runs) already compares named submissions on
+one verified suite and produces offline reports. It remains usable without a
+catalog, server, account or network connection.
 
 The first question the platform must answer is **did this scanner release
 regress on the same test?** A useful answer identifies the builds, the shared
@@ -105,7 +107,7 @@ versions and catalog digest with a benchmark release when ingesting it.
 | Asset definition | The registry identifies the family, variant, primitive and function. SHA-256 maps to the internal identifier `sha256`. SHA-512/256 is a different algorithm. |
 | Scenario | The suite controls language, library, source structure, decoys, controls and pair membership. A wrapper and a direct call can produce identical inventories. |
 | Verification | The independent verifier checks the generated program. The catalog supplies no truth labels, negative assertions or runtime observations. |
-| Scanner evidence | An adapter must identify the subject, role and completed scope before its findings are eligible for that metric. A component occurrence alone cannot distinguish a call from a mention. |
+| Scanner evidence | An adapter must identify the subject, role and completed scope before its findings are eligible for that metric. A component occurrence alone cannot distinguish a call from a mention. An adapter that counts occurrences as usage claims says so in its claim rule. The rule travels with every attempt, and the result is read as an interpretation of an inventory. A role the tool cannot claim stays unscored. |
 
 **P1 adds scanner CBOM import, verified inventory export and a separate
 compliance benchmark.** Retain the original document by digest and version
@@ -166,10 +168,16 @@ nondeterministic scan are distinct operations.
 ## CLI and platform boundary
 
 The first integration is a versioned, portable record of an attempt.
-Keep it beside the existing outputs. Leave the scanner submission JSON,
-the two-file comparison JSON and the offline HTML format independent of
-the catalog. The platform can import a local execution after it finishes.
-Running scanners through a central scheduler is optional.
+`cbom-bench run` writes it as `attempt.json` with schema
+`cbom-bench/attempt/v1`, for failed scans too. It holds an attempt ID, the
+repeat index, the tool's name, version and settings, the adapter and its
+claim rule, the benchmark version and commit, an inventory digest of the
+scanner-visible inputs, timestamps, the outcome and a digest of each
+retained file. It holds no seed, case label or answer. Keep it beside the
+existing outputs. Leave the scanner submission JSON, the two-file comparison
+JSON and the offline HTML format independent of the catalog. The platform
+can import a local execution after it finishes. Running scanners through a
+central scheduler is optional.
 
 | Operation | Input | Required result |
 | --- | --- | --- |
@@ -231,9 +239,10 @@ and only 12 also match C, every three-way subset score uses the same 12.
 For each verified decision, use the suite's subject, role and algorithm key.
 A discrepancy also records extra or missing. Relative to the reference error
 set R and a selected row's error set S, fixed errors are R minus S, new errors
-are S minus R and persistent errors are their intersection. Preserve separate
-counts for affected files, decisions and complete pairs. Agreement between
-scanners supplies no ground truth.
+are S minus R and persistent errors are their intersection. The CLI's JSON
+names persistent errors `unchanged`. Preserve separate counts for affected
+files, decisions and complete pairs. Compare runs only on roles that every
+selected run claims. Agreement between scanners supplies no ground truth.
 
 Select at most one successful evaluation per planned repetition under the
 declared retry policy. Keep all failures visible. For repeated scans show
@@ -242,6 +251,19 @@ error frequencies. Report paired changes only for explicitly matched repeats.
 Avoid collapsing multiple outcomes into a single invented scan. If pooling
 precision or recall, sum the underlying counts before division. Label
 equal-weight averages separately. Undefined ratios remain undefined.
+
+**A scanner whose output can vary needs a rule before a release claim.**
+Require at least three completed repeats of each build on the same inputs.
+A decision is fixed or new only when it is wrong in every completed repeat
+of one build and right in every completed repeat of the other. Report any
+other difference as unstable and keep it out of both counts. A single run
+supports a statement about that run alone. `cbom-bench run --repeats`
+records the repeats and the decisions that changed between them.
+
+**A published result is one the evaluator executed or reproduced.** Digests
+bind claims to input bytes. They cannot show that a scanner ran. An imported
+claims file stays a recorded claim until the named build has been run again
+on the pinned inputs.
 
 ## Delivery and acceptance
 
@@ -271,7 +293,8 @@ build, correct the grader and reopen the original selection unchanged.
 | Three builds with different overlap | One common denominator, explicit exclusions and no credit for incomplete pairs. Swapping the reference changes only relative results. |
 | Scale trial | Load 300,000 mixed attempts across multiple builds and releases. Measure cold and warm history pages, comparison and evidence retrieval during ingestion. Record latency percentiles, throughput, memory, catalog size and artifact bytes separately. Verify the first page reads only bounded summaries. |
 
-The scale trial is a validation target. The earlier synthetic metadata lookup
-does not establish end-to-end capacity. Decide shared deployment, worker
-concurrency, retention and latency targets from a representative workload.
-CI gates and public publication remain P2.
+The scale trial is a validation target. The figure of 300,000 attempts is a
+working assumption for a shared deployment. Replace it with a measured
+workload before using it to size anything. Decide shared deployment, worker
+concurrency, retention and latency targets from that workload. CI gates and
+public publication remain P2.
