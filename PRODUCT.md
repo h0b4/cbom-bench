@@ -15,11 +15,13 @@ examples to investigate.
 | --- | --- | --- |
 | Scanner developer deciding whether to ship a change | Which previously correct cases broke, and which mistakes disappeared? | Inspect a changed example and add a regression test. |
 | Security engineer evaluating a tool | Can I rely on its usage claims when comments contain other algorithm names? | Identify claims that need review and test representative code from their own environment. |
-| Researcher comparing approaches | Which transformations explain the difference between two tools on identical inputs? | Reproduce the difference and publish the scope, evidence and settings. |
+| Researcher comparing approaches | Which transformations explain differences across runs on identical inputs? | Reproduce the difference and publish the scope, evidence and settings. |
 | Suite author proposing a challenge | Can an independent program verify the intended answer and reject a plausible wrong one? | Add the scenario and mutation tests, or document the unresolved question as unknown. |
+| Scanner vendor exporting a CycloneDX CBOM | Is the inventory valid, and did the scanner identify the right assets? | Investigate format defects separately from incorrect discovery in the [planned compliance benchmark](PLATFORM.md#cyclonedx-compatibility). |
 
-Start with the scanner developer. They can use one failing file immediately,
-even before public comparisons or third-party adapters exist.
+Start with the scanner developer. They can inspect one failing file locally
+and use it to test a change. The [planned platform](PLATFORM.md) extends that
+workflow across releases and preserves the evidence behind each decision.
 
 ## One example across the interfaces
 
@@ -31,40 +33,56 @@ claims are wrong. This is why a user needs both the summary and the example.
 | Interface available today | User question | How to get an answer |
 | --- | --- | --- |
 | [Quickstart](README.md#run-the-first-suite) | Can I try this without installing a scanner? | Run the bundled baseline and check the expected counts. |
+| [CycloneDX generation catalog](README.md#generate-with-cyclonedx) | Which assets does the suite exercise? | Inspect the catalog, check variant names and generate the scenarios. |
 | CLI | What can I test? | Use `--help` to find the steps. Choose usage for calls versus decoys, or roles for a call that changes under a fixed comment. |
 | Source directory and [JSON contract](README.md#connect-a-scanner) | How do I bring my tool? | Scan only the sources. Convert public findings to complete, digest-bound rows. Start with usage if the tool cannot classify comments. |
 | Score JSON | What was wrong? | Open a failure by path. `extra` lists false claims and `missing` lists missed ones. Inspect the corresponding source. |
+| [CLI comparison and offline report](README.md#compare-runs) | Did a change fix the mistake on these inputs? | Choose a reference, open a change count and compare every submission with the verified answer. |
 | [Private evidence](README.md#audit-a-run) | Why should I trust the expected answer? | Match path, algorithm and role. Check the digest, verdict and verifier. Replay verification. |
 | Tests and [roadmap](ROADMAP.md) | Can I contribute a difficult case? | Define the property and its limits. Show a valid case passes and altered source or truth fails. |
 
-## Comparing two versions today
+## Comparing scanners, versions and settings
 
-1. Generate and verify one suite once. Scan the same source bytes with both
-   versions. Record the benchmark revision, suite, seed, environment, scanner
+1. Generate and verify one suite once. Scan the same source bytes for every
+   run. Record the benchmark revision, suite, seed, environment, scanner
    versions and settings. Keep each submission and score separately.
-2. Compare the same roles and vocabulary. For each file and algorithm, look
-   for errors that appeared or disappeared. A stable total can hide both.
+2. Give every submission a name. Choose a previous release or another tool as
+   the reference. Each run gets its own score against the verified answers.
+   Switching the reference changes only which errors count as fixed, new or
+   persistent. A stable total can hide both fixes and regressions.
 3. Inspect changed files and paired cases. A change that ignores comments
    should remove the extra SHA-256 usage while preserving the SHA-512 call.
    Check that real SHA-256 calls still pass elsewhere.
 4. Report invalid runs separately. A skipped file, an unsupported capability
    and a completed scan with zero claims have different meanings.
 
-This is a manual comparison. Results describe the tested cases. The current
-Python suites cannot establish production accuracy or runtime execution.
+Use the [comparison command](README.md#compare-runs) to inspect all runs on each
+file. Results describe the tested cases. The current Python suites cannot
+establish production accuracy or runtime execution.
 
-## Interfaces to build next
+## Platform journeys
 
-These are proposed product priorities. Each has a concrete test for usefulness.
+The [platform screens](PLATFORM.md#product-surfaces) are planned. A local
+report opens on the submissions its author chose. The platform helps the
+reader find the relevant history and decide which results belong together.
 
-1. **Guided CLI demo.** A newcomer runs one command with no scanner setup,
-   sees one mistake explained alongside the source, and learns how to rerun it.
-2. **Local comparison report.** A developer supplies two compatible runs and
-   sees new errors, fixes and unchanged failures by role and transformation.
-   Incompatible inputs are identified before any comparison is shown.
-3. **Scanner adapters and CI.** A team can reproduce a local run in automation,
-   distinguish an invalid scan from a quality regression, and link a failing
-   check to the exact example. Teams choose their own acceptance thresholds.
-4. **Public results explorer.** An evaluator can select a capability, see which
-   tools were tested on comparable inputs, inspect coverage and unknowns, and
-   download a replayable evaluation. Publish only completed evaluations.
+| Starting question | Journey | Useful outcome |
+| --- | --- | --- |
+| Did this release break something? | Scanners → Experiments → Inspector | A verified regression on shared inputs, or a precise explanation of which evaluation is missing. |
+| Which tools handle our cases? | Benchmarks → Experiments → Inspector | Results for all selected tools on a common population, with excluded cases and unsupported capabilities visible. |
+| What changed in the benchmark? | Benchmarks → release history → coverage | Added, removed and changed cases, the effect on comparability and the smallest set of replays needed. |
+| Can I reproduce a published result? | Overview → saved experiment → Inspector | The original builds, inputs, evidence, grading rules and selection, even after a correction. |
+
+## Standalone interfaces and publication
+
+| Priority | Interface | What success looks like |
+| --- | --- | --- |
+| P0 prototype | Guided demo | A newcomer sees a real mistake and a replay command without scanner setup. |
+| P0 prototype | Offline HTML explorer | A user can filter failures, inspect source and claims, and check evidence without a server. |
+| P1 prototype | Python adapter SDK and Hoba CLI | A developer can submit a complete scan without exposing truth to the scanner. |
+| P1 prototype | Local comparison | A developer can identify fixes and regressions even when totals tie. |
+| P2 planned | CI integration | Teams can set regression thresholds and distinguish invalid scans from failed quality checks. |
+| P2 planned | Public results and datasets | Evaluators can filter by capability, inspect coverage and replay comparable evaluations. |
+
+The [platform delivery plan](ROADMAP.md#platform-delivery) tracks the
+catalog and history screens separately from the working CLI prototypes.

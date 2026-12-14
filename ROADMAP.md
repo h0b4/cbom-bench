@@ -61,8 +61,10 @@ infrastructure, physical HSMs and general SBOM benchmarking are outside it.
 
 ## Project structure and user journey
 
-The [product guide](PRODUCT.md) maps each interface to a user decision and
-defines how to tell whether the next interface is useful.
+The [product guide](PRODUCT.md) maps each interface to a user decision.
+The [platform specification](PLATFORM.md) defines how experiments span
+scanner and benchmark releases. The standalone CLI remains the runnable
+contract for generation, verification, scanning and scoring.
 
 The CLI in `cbom_bench/__main__.py` coordinates four steps. Each step has
 a boundary that a new suite must preserve.
@@ -80,6 +82,27 @@ a boundary that a new suite must preserve.
    and reports errors by file and transformation. An evaluator can inspect
    a failing pair, change the scanner and replay the same inputs. Record the
    revision, seed, environment and tool settings alongside each report.
+
+## Platform delivery
+
+These priorities govern the platform. The research milestones above govern
+what the benchmark can verify. Adding a catalog leaves the existing suite
+definitions, submission formats and offline comparison commands intact.
+
+| Priority | Deliverable | Proof it works |
+| --- | --- | --- |
+| P0 | Register immutable benchmark releases, scanner builds, settings, input snapshots and private verified truth. | Keep distinct cases with identical bytes. Import historical artifacts without guessing missing provenance. |
+| P0 | Pin the [CycloneDX asset vocabulary and normalization rules](PLATFORM.md#cyclonedx-compatibility). The [v1 generation profile](README.md#generate-with-cyclonedx) is available in the CLI. | Replay both suites byte-for-byte with reordered assets and aliases. Reject conflicting variants without changing the score contract. |
+| P0 | Record experiments, attempts, submissions and evaluations in an indexed catalog. Store artifacts separately. | Resume interrupted imports, distinguish retries from repeats and reproduce a saved score after a grading correction. |
+| P0 | Check comparison eligibility, explain missing evidence and plan replays. | Block a release claim when both inputs and build changed. Fill one missing cell and match the CLI on the common inputs. |
+| P1 | Deliver Overview, Scanners, Benchmarks, Experiments and Inspector. | Follow a release change from history to a verified decision and export the selected results. |
+| P1 | Import scanner CBOMs, export verified inventories and benchmark CycloneDX compliance. | Distinguish format errors from discovery errors. Reject unsupported file-level scoring and preserve unknowns. |
+| P1 | Support explicitly mapped subsets, repeated trials and multi-build comparisons. | Show one shared denominator, exclusions, variability and complete pairs. Validate the history workflow with 300,000 mixed attempts. |
+| P2 | Add CI integration and public datasets and leaderboards. | Distinguish invalid runs from quality failures and publish only reproducible, comparable results. |
+
+Start with the [release decision](PLATFORM.md#a-release-decision) using
+local artifacts. The [acceptance checks](PLATFORM.md#delivery-and-acceptance)
+define what to validate before expanding the deployment.
 
 ## Growing the benchmark
 
