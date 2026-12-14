@@ -1,49 +1,23 @@
-"""tools=directory containing jdk21 and cbomkit/{cbomkit-action,slf4j-simple.jar}.
+"""CBOMkit through the local Java action.
 
-Require a clean exit, Python module index count and final scanned total
-equal to the detached file count, plus the reported inventory size.
-The log does not identify individual files without findings.
+Options
+  tools  directory containing jdk21 and cbomkit/{cbomkit-action,slf4j-simple.jar}
+
+Require matching Python index, scanned file and inventory totals. The log
+does not identify individual files without findings. For a collection of
+project directories, run the action separately on each project.
 """
 
 import json
 import re
-import subprocess
-import time
 from pathlib import Path
 from zipfile import ZipFile
 
+from cbom_bench.assets import HASH_IDS
+
+from ._local import assets, check, inputs, run
+
 NAME = "cbomkit"
-
-
-def _run(output, command, env, cwd=None):
-    """Shared local runner for the three external scanners."""
-    output.mkdir(parents=True, exist_ok=True)
-    home = output / "home"
-    home.mkdir()
-    environment = {
-        "PATH": "/usr/bin:/bin",
-        "HOME": str(home),
-        "TMPDIR": str(home),
-        "XDG_CACHE_HOME": str(home),
-        "PYTHONDONTWRITEBYTECODE": "1",
-    }
-    environment.update(env)
-    (output / "command.json").write_text(json.dumps(list(map(str, command))))
-    start = time.monotonic()
-    try:
-        with (output / "run.log").open("w") as log:
-            subprocess.run(
-                command,
-                cwd=cwd or output,
-                env=environment,
-                check=True,
-                timeout=300,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-            )
-    finally:
-        (output / "seconds").write_text(str(time.monotonic() - start))
-    return (output / "run.log").read_text()
 
 
 def identity(*, tools):
@@ -60,19 +34,21 @@ def identity(*, tools):
             "exclude": "zzz_never_matches_zzz",
             "jdk": 21,
             "heap": "8g",
+            "separate_project_roots": True,
         },
     }
 
 
-def adapter(output, *, tools):
+def adapter(output, *, tools, vocabulary=HASH_IDS):
     output = output.resolve()
     root = Path(tools).resolve()
     action = root / "cbomkit/cbomkit-action"
 
-    def invoke(directory):
-        home = output / "home"
-        log = _run(
-            output,
+    def project(directory, destination):
+        names = inputs(directory)
+        home = destination / "home"
+        log = run(
+            destination,
             [
                 root / "jdk21/bin/java",
                 "-Xmx8g",
@@ -85,8 +61,8 @@ def adapter(output, *, tools):
             ],
             {
                 "GITHUB_WORKSPACE": str(directory),
-                "GITHUB_OUTPUT": str(output / "gh_output"),
-                "CBOMKIT_OUTPUT_DIR": str(output / "cbom"),
+                "GITHUB_OUTPUT": str(destination / "gh_output"),
+                "CBOMKIT_OUTPUT_DIR": str(destination / "cbom"),
                 "CBOMKIT_JAVA_REQUIRE_BUILD": "false",
                 "CBOMKIT_EXCLUDE": "zzz_never_matches_zzz",
                 "CBOMKIT_GENERATE_MODULE_CBOMS": "false",
@@ -94,11 +70,24 @@ def adapter(output, *, tools):
             },
         )
         return rows(
-            json.loads((output / "cbom/cbom.json").read_text()),
+            json.loads((destination / "cbom/cbom.json").read_text()),
             log,
-            [p.name for p in directory.iterdir()],
+            names,
             directory,
+            vocabulary=vocabulary,
         )
+
+    def invoke(directory):
+        # The action indexes only one sibling project when pointed at a
+        # collection. Keep all files of each project together for analysis.
+        roots = sorted(directory.iterdir())
+        if any(path.is_file() for path in roots):
+            return project(directory, output)
+        found = {}
+        for root in roots:
+            results = project(root, output / root.name)
+            found.update({f"{root.name}/{name}": row for name, row in results.items()})
+        return found
 
     return invoke
 
@@ -106,63 +95,8 @@ def adapter(output, *, tools):
 CLAIMS = "File-linked CycloneDX algorithm occurrences count after matching indexed and scanned file totals, since CBOMkit gives no per-file completion list."
 
 
-def _file(path, names, directory):
-    if not isinstance(path, str) or ".." in Path(path).parts:
-        raise ValueError(f"unmapped file {path!r}")
-    p = Path(path)
-    if p.name in names and (
-        p.parent == Path(".")
-        or p.parent == Path(directory)
-        or p.parent == Path(Path(directory).name)
-    ):
-        return p.name
-    raise ValueError(f"unmapped file {path!r}")
-
-
-def _variant(name):
-    if not isinstance(name, str) or not name.strip():
-        raise ValueError("invalid algorithm name")
-    compact = re.sub(r"[-_ ]", "", name.lower())
-    if compact in {"sha2", "sha"}:
-        raise ValueError(f"unresolved algorithm {name}")
-    if compact in {"sha256", "sha384", "sha512"}:
-        return compact
-    return None
-
-
-def _check(log):
-    if not isinstance(log, str) or re.search(
-        r"\b(errors?|fail(?:ed|ure|ures)?|skip(?:ped|ping|s)?|timeouts?|timed out|exception|aborted|partial)\b",
-        log,
-        re.IGNORECASE,
-    ):
-        raise ValueError("incomplete scanner log")
-
-
-def _assets(bom, names, directory):
-    found = {name: set() for name in names}
-    if bom["bomFormat"] != "CycloneDX" or not isinstance(bom["components"], list):
-        raise ValueError("invalid CycloneDX document")
-    for component in bom["components"]:
-        if component.get("components"):
-            raise ValueError("unsupported nested components")
-        if component["type"] != "cryptographic-asset":
-            continue
-        if component["cryptoProperties"]["assetType"] != "algorithm":
-            continue
-        variant = _variant(component["name"])
-        occurrences = component.get("evidence", {}).get("occurrences", [])
-        if not isinstance(occurrences, list) or not occurrences:
-            raise ValueError("project-level algorithm without file evidence")
-        for occurrence in occurrences:
-            name = _file(occurrence["location"], found, directory)
-            if variant:
-                found[name].add(variant)
-    return {name: {"uses": sorted(ids)} for name, ids in found.items()}
-
-
-def rows(bom, log, names, directory="sources"):
-    _check(log)
+def rows(bom, log, names, directory="sources", *, vocabulary=HASH_IDS):
+    check(log)
     try:
         # CBOMkit omits the components key for a zero-finding inventory.
         components = bom.get("components", [])
@@ -174,6 +108,6 @@ def rows(bom, log, names, directory="sources"):
             != [str(len(components))]
         ):
             raise ValueError("incomplete CBOMkit scan")
-        return _assets({**bom, "components": components}, names, directory)
+        return assets({**bom, "components": components}, names, directory, vocabulary)
     except (KeyError, TypeError, AttributeError) as exc:
         raise ValueError("malformed CBOMkit output") from exc

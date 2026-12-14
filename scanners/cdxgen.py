@@ -1,4 +1,7 @@
-"""tools=directory containing node, jdk25 and cdxgen/node_modules with native atom.
+"""cdxgen through the local cbom command.
+
+Options
+  tools  directory containing node, jdk25 and cdxgen/node_modules with native Atom
 
 Require successful Atom subprocesses, a reachables array, validated BOM
 and an object slice for each source. Module slices establish file coverage
@@ -12,7 +15,9 @@ import re
 import shlex
 from pathlib import Path
 
-from .cbomkit import _assets, _check, _file, _run
+from cbom_bench.assets import HASH_IDS
+
+from ._local import assets, check, file_name, inputs, run
 
 NAME = "cdxgen"
 
@@ -35,12 +40,13 @@ def identity(*, tools):
     }
 
 
-def adapter(output, *, tools):
+def adapter(output, *, tools, vocabulary=HASH_IDS):
     output = output.resolve()
     root = Path(tools).resolve()
     modules = root / "cdxgen/node_modules"
 
     def invoke(directory):
+        names = inputs(directory)
         output.mkdir(parents=True, exist_ok=True)
         (atom,) = modules.glob("@appthreat/atom-*/bin/atom")
         wrapper = output / "atom.sh"
@@ -64,7 +70,7 @@ esac
         )
         wrapper.chmod(0o700)
         bom = output / "python.json"
-        log = _run(
+        log = run(
             output,
             [
                 modules / ".bin/cbom",
@@ -99,8 +105,9 @@ esac
         return rows(
             json.loads(bom.read_text()),
             log,
-            [p.name for p in directory.iterdir()],
+            names,
             directory,
+            vocabulary=vocabulary,
             usages=json.loads((output / "python-usages.slices.json").read_text()),
             reachables=json.loads(
                 (output / "python-reachables.slices.json").read_text()
@@ -113,8 +120,8 @@ esac
 CLAIMS = "Only file-linked CycloneDX algorithm occurrences count after BOM validation and Atom usage coverage, which confirms indexing but cannot prove per-file cryptographic analysis."
 
 
-def rows(bom, log, names, directory="sources", *, usages, reachables):
-    _check(log)
+def rows(bom, log, names, directory="sources", *, usages, reachables, vocabulary=HASH_IDS):
+    check(log)
     try:
         if (
             "Creating reachables slice for " not in log
@@ -125,10 +132,10 @@ def rows(bom, log, names, directory="sources", *, usages, reachables):
         ):
             raise ValueError("incomplete cdxgen analysis")
         scanned = {
-            _file(item["fileName"], names, directory) for item in usages["objectSlices"]
+            file_name(item["fileName"], names, directory) for item in usages["objectSlices"]
         }
         if scanned != set(names):
             raise ValueError("incomplete Atom file coverage")
-        return _assets(bom, names, directory)
+        return assets(bom, names, directory, vocabulary)
     except (KeyError, TypeError, AttributeError) as exc:
         raise ValueError("malformed cdxgen output") from exc

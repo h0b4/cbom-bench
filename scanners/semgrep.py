@@ -1,7 +1,12 @@
-"""tools=directory with semgrep-venv, rules=local config directory.
-Optional exclude=path to whitespace-separated rule IDs. Only the rule ID
-identifies an algorithm. Matched source, examples and advice do not.
-Require error-free JSON and an exact paths.scanned list from verbose mode.
+"""Semgrep OSS with a local ruleset.
+
+Options
+  tools    directory containing semgrep-venv
+  rules    local config directory
+  exclude  optional path to whitespace-separated rule IDs
+
+Only the rule ID identifies an algorithm. Matched source, examples and advice
+do not. Require error-free JSON and an exact paths.scanned list in verbose mode.
 """
 
 import hashlib
@@ -9,10 +14,22 @@ import json
 import re
 from pathlib import Path
 
-from .cbomkit import _file, _run, _variant
+from cbom_bench.assets import HASH_IDS
+from cbom_bench.vocabulary import identify
+
+from ._local import file_name, inputs, run
 
 NAME = "semgrep"
-CLAIMS = "A matching rule ID naming a specific SHA-2 variant counts in its reported file after verbose scan coverage is confirmed."
+CLAIMS = (
+    "A matching rule ID naming a specific in-scope hash counts in its reported file "
+    "after verbose scan coverage is confirmed."
+)
+# Keep a truncation suffix in the same token, even when its spelling is
+# unknown. SHA-512/t must never be scored as a SHA-512 finding.
+HASH_TOKEN = re.compile(
+    r"(?<![a-z0-9])(?:sha|md)(?:[-_ ]?\d[a-z0-9]*(?:/[a-z0-9]+|[_ -]\d+)?)?(?![a-z0-9])",
+    re.IGNORECASE,
+)
 
 
 def _excluded(exclude):
@@ -44,11 +61,12 @@ def identity(*, tools, rules, exclude=None):
     }
 
 
-def adapter(output, *, tools, rules, exclude=None):
+def adapter(output, *, tools, rules, exclude=None, vocabulary=HASH_IDS):
     output = output.resolve()
     binary = Path(tools).resolve() / "semgrep-venv/bin/semgrep"
 
     def invoke(directory):
+        names = inputs(directory)
         result = output / "results.json"
         command = [
             binary,
@@ -70,7 +88,7 @@ def adapter(output, *, tools, rules, exclude=None):
         ]
         for rule in _excluded(exclude):
             command.extend(["--exclude-rule", rule])
-        log = _run(
+        log = run(
             output,
             command + [directory],
             {
@@ -85,14 +103,15 @@ def adapter(output, *, tools, rules, exclude=None):
         return rows(
             json.loads(result.read_text()),
             log,
-            [p.name for p in directory.iterdir()],
+            names,
             directory,
+            vocabulary=vocabulary,
         )
 
     return invoke
 
 
-def rows(result, log, names, directory="sources"):
+def rows(result, log, names, directory="sources", *, vocabulary=HASH_IDS):
     try:
         paths = result["paths"]
         if (
@@ -109,23 +128,19 @@ def rows(result, log, names, directory="sources"):
             )
         ):
             raise ValueError("incomplete Semgrep scan")
-        scanned = [_file(path, names, directory) for path in paths["scanned"]]
+        scanned = [file_name(path, names, directory) for path in paths["scanned"]]
         if sorted(scanned) != sorted(names):
             raise ValueError("incomplete Semgrep file coverage")
         found = {name: set() for name in names}
         for finding in result["results"]:
-            name = _file(finding["path"], names, directory)
+            name = file_name(finding["path"], names, directory)
             rule = finding["check_id"]
             if not isinstance(rule, str) or not rule:
                 raise ValueError("missing rule ID")
-            matches = re.findall(
-                r"(?<![a-z0-9])sha[-_]?(?:512[/_-](?:224|256)|224|256|384|512|2)(?![a-z0-9])",
-                rule,
-                re.IGNORECASE,
-            )
+            matches = HASH_TOKEN.findall(rule)
             if len(matches) > 1:
                 raise ValueError(f"unresolved rule ID {rule}")
-            if matches and (variant := _variant(matches[0])):
+            if matches and (variant := identify(matches[0], vocabulary)):
                 found[name].add(variant)
         return {name: {"uses": sorted(ids)} for name, ids in found.items()}
     except (KeyError, TypeError, AttributeError) as exc:

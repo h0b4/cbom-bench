@@ -12,31 +12,33 @@ classifier reads the code.
 import json
 import subprocess
 
-from cbom_bench.assets import normalize_hash
+from cbom_bench.assets import HASH_IDS
 
-from .hoba import OUT_OF_SCOPE
+from ._local import file_name, inputs
+from .hoba import algorithms
 
 NAME = "hoba-screen"
 CLAIMS = (
-    "Each keyword match tagged SHA-2 that names SHA-256, SHA-384 or SHA-512 is one "
-    "usage claim for its file. Hoba presents these matches as unconfirmed."
+    "Each keyword match naming an in-scope hash is one usage claim for its file. "
+    "Hoba presents these matches as unconfirmed."
 )
 
 
-def rows(result, names):
-    """names lists every input file. The screen must report having read them all."""
-    if result.get("tool") != "hoba-sec" or result.get("files") != len(names):
+def rows(result, names, vocabulary=HASH_IDS, *, directory="sources"):
+    """The screen reports a total file count, with paths only for matches."""
+    if (
+        result.get("tool") != "hoba-sec"
+        or result.get("files") != len(names)
+        or not isinstance(result.get("signs"), list)
+    ):
         raise ValueError("incomplete Hoba screen")
     found = {name: set() for name in names}
     for sign in result["signs"]:
-        if sign["file"] not in found:
-            raise ValueError(f"unexpected file {sign['file']}")
-        if sign["tag"] == "sha2":
-            if not sign["variants"]:
-                raise ValueError(f"unresolved SHA-2 variant in {sign['file']}")
-            for variant in sign["variants"]:
-                if variant not in OUT_OF_SCOPE:
-                    found[sign["file"]].add(normalize_hash(variant).identifier)
+        try:
+            name = file_name(sign["file"], found, directory)
+        except ValueError as exc:
+            raise ValueError(f"unexpected file {sign['file']}") from exc
+        found[name].update(algorithms(sign["tag"], sign.get("variants"), vocabulary))
     return {name: {"uses": sorted(values)} for name, values in found.items()}
 
 
@@ -47,18 +49,14 @@ def identity(executable):
     return {"name": NAME, "version": version, "settings": {"command": "screen --json"}}
 
 
-def adapter(output, executable):
+def adapter(output, executable, vocabulary=HASH_IDS):
     def invoke(directory):
+        names = inputs(directory)
         result = subprocess.run(
             [str(executable), "screen", "--json", str(directory)],
             capture_output=True, text=True, timeout=600, check=True,
         )
         (output / "screen.json").write_text(result.stdout)
-        names = sorted(
-            file.relative_to(directory).as_posix()
-            for file in directory.rglob("*")
-            if file.is_file()
-        )
-        return rows(json.loads(result.stdout), names)
+        return rows(json.loads(result.stdout), names, vocabulary, directory=directory)
 
     return invoke

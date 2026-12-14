@@ -1,8 +1,15 @@
 """Synthetic scanner output only. No scanner installs or rules required."""
 
+import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from scanners import cbomkit, cdxgen, semgrep
+from scanners import cbomkit, cdxgen, hoba, hoba_screen, semgrep
+
+LIBRARIES = ("md5", "sha1", "sha256", "sha384", "sha512")
+NESTED = ["first/app.py", "second/app.py"]
 
 NAMES = ["a.py", "b.py"]
 EXPECTED = {"a.py": {"uses": ["sha256", "sha384"]}, "b.py": {"uses": []}}
@@ -32,7 +39,7 @@ def inventory(variants, path):
     }
 
 
-def kit(variants=VARIANTS, path="sources/a.py", count=2, suffix=""):
+def kit(variants=VARIANTS, path="sources/a.py", count=2, suffix="", names=NAMES, **options):
     log = (
         f"Found project module '' [2 .py files]\nScanned 1 python projects\n"
         f"Scanned {count} files with 8 lines\nWrote cbom cbom.json with {len(variants)} findings"
@@ -40,27 +47,28 @@ def kit(variants=VARIANTS, path="sources/a.py", count=2, suffix=""):
     bom = inventory(variants, path)
     if not variants:
         del bom["components"]
-    return cbomkit.rows(bom, log + suffix, NAMES)
+    return cbomkit.rows(bom, log + suffix, names, "/tmp/sources", **options)
 
 
-def cdx(variants=VARIANTS, path="./a.py", count=2, suffix=""):
+def cdx(variants=VARIANTS, path="./a.py", count=2, suffix="", names=NAMES, **options):
     log = "Creating reachables slice for .\nCreating usages slice for .\nValidating BOM  valid"
-    usages = {"objectSlices": [{"fileName": name} for name in NAMES[:count]]}
+    usages = {"objectSlices": [{"fileName": name} for name in names[:count]]}
     return cdxgen.rows(
-        inventory(variants, path), log + suffix, NAMES, usages=usages, reachables=[]
+        inventory(variants, path), log + suffix, names, "/tmp/sources",
+        usages=usages, reachables=[], **options,
     )
 
 
-def grep(variants=VARIANTS, path="/tmp/sources/a.py", count=2, suffix=""):
+def grep(variants=VARIANTS, path="/tmp/sources/a.py", count=2, suffix="", names=NAMES, **options):
     result = {
         "errors": [],
-        "paths": {"scanned": NAMES[:count]},
+        "paths": {"scanned": names[:count]},
         "results": [
             {"path": path, "check_id": "test." + variant} for variant in variants
         ],
     }
     log = "Scan completed successfully.\nRan 3 rules on 2 files"
-    return semgrep.rows(result, log + suffix, NAMES, "/tmp/sources")
+    return semgrep.rows(result, log + suffix, names, "/tmp/sources", **options)
 
 
 class ExternalScanners(unittest.TestCase):
@@ -100,3 +108,96 @@ class ExternalScanners(unittest.TestCase):
                 semgrep.rows(
                     result, "Scan completed successfully. Ran 3 rules on 2 files", NAMES
                 )
+
+    def test_suite_vocabulary(self):
+        names = ["SHA-1", "md5", "MD-5", "sha_1", "SHA-224", "SHA512_256", "SHA3-256"]
+        for parse in (kit, cdx, grep):
+            with self.subTest(parse=parse):
+                self.assertEqual(parse(names)["a.py"]["uses"], [])
+                self.assertEqual(
+                    parse(names, vocabulary=LIBRARIES)["a.py"]["uses"], ["md5", "sha1"]
+                )
+                self.assertEqual(parse(["SHA-2"], vocabulary=("md5",))["a.py"]["uses"], [])
+                for unknown in ("SHA-25X", "SHA-512/t"):
+                    with self.assertRaisesRegex(ValueError, "unrecognised"):
+                        parse([unknown])
+        self.assertEqual(
+            grep(["sample.weak-md5", "sample.weak-sha1"], vocabulary=LIBRARIES)["a.py"]["uses"],
+            ["md5", "sha1"],
+        )
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            grep(["sample.md5-or-sha1"], vocabulary=LIBRARIES)
+
+    def test_nested_paths(self):
+        for parse in (kit, cdx, grep):
+            for prefix in ("", "./", "sources/", "/tmp/sources/"):
+                with self.subTest(parse=parse, prefix=prefix):
+                    self.assertEqual(
+                        parse(["SHA-1"], path=prefix + NESTED[1], names=NESTED, vocabulary=LIBRARIES),
+                        {NESTED[0]: {"uses": []}, NESTED[1]: {"uses": ["sha1"]}},
+                    )
+            for bad in ("app.py", "other/app.py", "/else/first/app.py", "../first/app.py"):
+                with self.subTest(parse=parse, path=bad), self.assertRaisesRegex(ValueError, "unmapped"):
+                    parse(["SHA-256"], path=bad, names=NESTED)
+
+    def test_cbomkit_keeps_project_roots_separate(self):
+        def scan(output, command, env):
+            project = Path(env["GITHUB_WORKSPACE"])
+            self.assertEqual(sorted(p.name for p in project.iterdir()), ["app.py", "lib.py"])
+            cbom = Path(env["CBOMKIT_OUTPUT_DIR"])
+            cbom.mkdir(parents=True)
+            algorithm = "md5" if project.name == "first" else "sha1"
+            (cbom / "cbom.json").write_text(json.dumps(inventory([algorithm], "app.py")))
+            return (
+                "Found project module '' [2 .py files]\nScanned 1 python projects\n"
+                "Scanned 2 files with 8 lines\nWrote cbom cbom.json with 1 findings"
+            )
+
+        with tempfile.TemporaryDirectory() as temp, patch("scanners.cbomkit.run", scan):
+            sources = Path(temp) / "sources"
+            for name in NESTED:
+                (sources / name).parent.mkdir(parents=True)
+                (sources / name).touch()
+                (sources / name).with_name("lib.py").touch()
+            adapter = cbomkit.adapter(Path(temp) / "raw", tools=temp, vocabulary=LIBRARIES)
+            self.assertEqual(
+                adapter(sources),
+                {
+                    "first/app.py": {"uses": ["md5"]}, "first/lib.py": {"uses": []},
+                    "second/app.py": {"uses": ["sha1"]}, "second/lib.py": {"uses": []},
+                },
+            )
+
+    def test_hoba_tags_and_paths(self):
+        tags = [
+            {"file": "sources/first/app.py", "tag": "sha1"},
+            {"file": "first/app.py", "tag": "md5"},
+            {"file": "/tmp/sources/first/app.py", "tag": "sha2",
+             "variants": ["SHA-384"], "detail": {"algorithm": "SHA-384"}},
+            {"file": "second/app.py", "tag": "sha2",
+             "variants": ["SHA-224"], "detail": {"algorithm": "SHA-224"}},
+            {"file": "second/app.py", "tag": "sha3"},
+        ]
+        result = {
+            "tool": "hoba-sec",
+            "files": [{"file": "/tmp/sources/" + name} for name in NESTED],
+            "stats": {"files_scanned": 2, "files_skipped": {}, "chunks_failed": 0},
+            "occurrences": tags,
+        }
+        screen = {"tool": "hoba-sec", "files": 2, "signs": tags}
+        for parse, args in (
+            (hoba.rows, {"result": result, "names": NESTED}),
+            (hoba_screen.rows, {"result": screen, "names": NESTED}),
+        ):
+            with self.subTest(parse=parse):
+                options = {**args, "directory": "/tmp/sources"}
+                expected = {NESTED[0]: {"uses": ["md5", "sha1", "sha384"]}, NESTED[1]: {"uses": []}}
+                self.assertEqual(parse(**options, vocabulary=LIBRARIES), expected)
+                self.assertEqual(parse(**options)[NESTED[0]]["uses"], ["sha384"])
+                with patch.dict(tags[0], file="app.py"), self.assertRaises(ValueError):
+                    parse(**options)
+                invalid = {"variants": ["other"], "detail": {"algorithm": "other"}}
+                with patch.dict(tags[2], invalid), self.assertRaisesRegex(ValueError, "unrecognised"):
+                    parse(**options)
+        with self.assertRaisesRegex(ValueError, "invalid Hoba file"):
+            hoba.rows(result, names=NESTED + ["third/app.py"], directory="/tmp/sources")

@@ -3,11 +3,13 @@
 import json
 import secrets
 from importlib import import_module
+from inspect import signature
 from pathlib import Path
 from tempfile import mkdtemp
 
 from . import ROLES, attempt, suites
 from .adapters import scan
+from .assets import HASH_IDS
 from .baseline import keywords
 from .compare import errors, records
 from .generate import generate
@@ -48,8 +50,16 @@ def execute(root, suite, module, options, directory, label, repeat, planned):
     record = attempt.start(suite, inputs, module, options, repeat, planned)
     try:
         record["scanner"] = module.identity(**options)
+        factory = options
+        if "vocabulary" in signature(module.adapter).parameters:
+            # An adapter that reads more than SHA-2 learns which names are in scope.
+            package = suites.load(suite)
+            factory = {
+                **options,
+                "vocabulary": tuple(package.VOCABULARY if package else HASH_IDS),
+            }
         claims = scan(
-            root / "sources", module.adapter(directory / "raw", **options), suite
+            root / "sources", module.adapter(directory / "raw", **factory), suite
         )
         if hasattr(module, "reported"):
             record["scanner"]["reported"] = module.reported(directory / "raw")
