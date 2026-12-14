@@ -5,8 +5,8 @@ import json
 from pathlib import Path
 
 from . import ROLES, USAGE
+from .assets import HASH_IDS, catalog_ids
 
-NAMES = ("sha256", "sha384", "sha512")
 FORMS = (
     "direct",
     "alias",
@@ -38,15 +38,16 @@ def render(form, name, other, symbol):
     return programs[form]
 
 
-def generate(root: Path, seed: int, suite=USAGE):
+def generate(root: Path, seed: int, suite=USAGE, *, cbom=None):
     if suite not in (USAGE, ROLES):
         raise ValueError("unknown suite")
+    names = HASH_IDS if cbom is None else catalog_ids(cbom)
     sources = root / "sources"
     root.mkdir(parents=True, exist_ok=False)
     sources.mkdir()
     cases = {}
-    for index, name in enumerate(NAMES):
-        for form in (NAMES if suite == ROLES else FORMS):
+    for index, name in enumerate(names):
+        for form in (names if suite == ROLES else FORMS):
             key = hashlib.sha256(f"{seed}/{name}/{form}".encode()).hexdigest()
             path = key[:16] + ".py"
             if suite == ROLES:
@@ -54,7 +55,7 @@ def generate(root: Path, seed: int, suite=USAGE):
                 source = render("mixed", form, name, "").encode()
                 claims = {"uses": [form], "mentions": [name]}
             else:
-                other = NAMES[(index + 1 + int(key[16], 16) % 2) % len(NAMES)]
+                other = names[(index + 1 + int(key[16], 16) % 2) % len(names)]
                 source = render(form, name, other, "f_" + key[17:25]).encode()
                 active = form in {"direct", "alias", "wrapper", "mixed"}
                 claims = {"uses": [name] if active else []}
