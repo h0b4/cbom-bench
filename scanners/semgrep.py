@@ -10,11 +10,11 @@ do not. Require error-free JSON and an exact paths.scanned list in verbose mode.
 """
 
 import hashlib
-import json
 import re
 from pathlib import Path
 
 from cbom_bench.assets import HASH_IDS
+from cbom_bench.inputs import parse_json
 from cbom_bench.vocabulary import identify
 
 from ._local import file_name, inputs, run
@@ -27,7 +27,7 @@ CLAIMS = (
 # Keep a truncation suffix in the same token, even when its spelling is
 # unknown. SHA-512/t must never be scored as a SHA-512 finding.
 HASH_TOKEN = re.compile(
-    r"(?<![a-z0-9])(?:sha|md)(?:[-_ ]?\d[a-z0-9]*(?:/[a-z0-9]+|[_ -]\d+)?)?(?![a-z0-9])",
+    r"(?<![a-z0-9])(?:sha|md)(?:[-_ ]?\d[a-z0-9]*(?:[/._ -](?:\d+|t))?)?(?![a-z0-9])",
     re.IGNORECASE,
 )
 
@@ -101,7 +101,7 @@ def adapter(output, *, tools, rules, exclude=None, vocabulary=HASH_IDS):
             Path(rules).resolve(),
         )
         return rows(
-            json.loads(result.read_text()),
+            parse_json(result.read_text()),
             log,
             names,
             directory,
@@ -119,8 +119,11 @@ def rows(result, log, names, directory="sources", *, vocabulary=HASH_IDS):
             or paths.get("skipped", []) != []
             or not isinstance(paths["scanned"], list)
             or not isinstance(result["results"], list)
+            or result.get("skipped_rules", []) != []
             or "Scan completed successfully" not in log
-            or not re.search(rf"Ran [1-9]\d* rules? on {len(names)} files?\b", log)
+            # The log's own totals must match the document it came with.
+            or re.findall(r"Ran [1-9]\d* rules? on (\d+) files?: (\d+) findings?", log)
+            != [(str(len(names)), str(len(result["results"])))]
             or re.search(
                 r"failed|timed out|timeout|exception|\berror\b|skipped .*\.py|\.py .*skipped",
                 log,

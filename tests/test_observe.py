@@ -221,9 +221,14 @@ class RunFile(unittest.TestCase):
         with mock.patch.dict(os.environ, probe):
             self.assertEqual(self.run_source(source), ["sha384"])
 
+    def test_a_name_passed_to_new_is_resolved_by_the_library(self):
+        source = 'import hashlib\nresult = hashlib.new("SHA-256", b"abc").hexdigest()\n'
+        self.assertEqual(self.run_source(source), ["sha256"])
+
     def test_rejects_a_file_outside_the_tree(self):
         path = self.write("program.py", "result = None\n")
         (self.sources / "project").mkdir()
+        (self.sources / "project" / "other.py").write_text("result = None\n")
         with self.assertRaises(ValueError):
             run_file(path, SHA2, sources=self.sources / "project")
         with self.assertRaisesRegex(ValueError, "not a source file"):

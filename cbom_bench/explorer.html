@@ -357,7 +357,7 @@ explain('What is an exact file?', registered?'Every algorithm matches the verifi
   'All scored roles and algorithms match the verified answer with no extra or missing claims. False alarms count extra usage claims.');
 explain('What is a pair?',registered?
   'A pair is a small set of files that differ by one change. A run gets a pair right for a role when no file in the pair has an extra or missing claim for that role. '
-  +'This suite has '+data.pairs.length+' pairs. The pair total needs every role of the suite.':mentions?
+  +'Each role counts only the pairs where it applies to some file. This suite has '+data.pairs.length+' pairs. The pair total needs every role of the suite.':mentions?
   'A starting file calls the algorithm in its comment. A second file changes only the call. Both roles must be correct in both files. Three starting calls with two replacements each give six pairs.':
   'Each direct call has four variations. An alias, a wrapper and a misleading comment should preserve the usage. Removing the call should clear it. Both files must be exactly right. The 12 pairs exclude strings, unused imports and comment-only files.');
 explain('How do I reproduce this test?', 'Generate '+data.suite+' with seed '+data.seed+' at the same benchmark revision. Verify it and scan only the sources. Keep the scanner versions and settings with the results.');
@@ -435,7 +435,7 @@ function roleScores(){
       const row=runRow(body,run), r=run.roles[role];
       ratios(row,r);
       add(row,'td',r.exact_files+' / '+cases.length);
-      add(row,'td',r.pairs_correct+' / '+run.metrics.pairs_total);
+      add(row,'td',r.pairs_correct+' / '+r.pairs_total);
       if(several) changeCells(row,run,totals?role:null);
     }
   }

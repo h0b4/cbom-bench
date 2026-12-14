@@ -55,7 +55,8 @@ def report_runs(root, runs, output, reference=None, *, purpose=None):
         )
     data = {
         "suite": suite,
-        "seed": manifest["seed"],
+        # Text, because a sealed seed is larger than a browser's exact integers.
+        "seed": str(manifest["seed"]),
         "cases": cases,
         "reference": result["reference"],
         "purpose": purpose,

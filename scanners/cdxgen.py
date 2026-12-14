@@ -16,6 +16,7 @@ import shlex
 from pathlib import Path
 
 from cbom_bench.assets import HASH_IDS
+from cbom_bench.inputs import parse_json
 
 from ._local import assets, check, file_name, inputs, run
 
@@ -103,13 +104,13 @@ esac
         if len(statuses) < 2 or any(status != "0" for status in statuses):
             raise ValueError("incomplete Atom subprocesses")
         return rows(
-            json.loads(bom.read_text()),
+            parse_json(bom.read_text()),
             log,
             names,
             directory,
             vocabulary=vocabulary,
-            usages=json.loads((output / "python-usages.slices.json").read_text()),
-            reachables=json.loads(
+            usages=parse_json((output / "python-usages.slices.json").read_text()),
+            reachables=parse_json(
                 (output / "python-reachables.slices.json").read_text()
             ),
         )

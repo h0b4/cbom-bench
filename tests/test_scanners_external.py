@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from cbom_bench.inputs import parse_json
 from scanners import cbomkit, cdxgen, hoba, hoba_screen, semgrep
 
 LIBRARIES = ("md5", "sha1", "sha256", "sha384", "sha512")
@@ -67,7 +68,10 @@ def grep(variants=VARIANTS, path="/tmp/sources/a.py", count=2, suffix="", names=
             {"path": path, "check_id": "test." + variant} for variant in variants
         ],
     }
-    log = "Scan completed successfully.\nRan 3 rules on 2 files"
+    log = (
+        "Scan completed successfully.\n"
+        f"Ran 3 rules on {len(names)} files: {len(variants)} findings."
+    )
     return semgrep.rows(result, log + suffix, names, "/tmp/sources", **options)
 
 
@@ -101,13 +105,42 @@ class ExternalScanners(unittest.TestCase):
                 parse(path=None)
 
     def test_semgrep_rejects_errors_and_skips(self):
-        for key in ("errors", "skipped"):
+        log = "Scan completed successfully. Ran 3 rules on 2 files: 0 findings."
+        clean = {"errors": [], "paths": {"scanned": NAMES}, "results": []}
+        self.assertEqual(set(semgrep.rows(clean, log, NAMES)), set(NAMES))
+        for key in ("errors", "skipped", "skipped_rules"):
             result = {"errors": [], "paths": {"scanned": NAMES}, "results": []}
-            (result if key == "errors" else result["paths"])[key] = [{"path": "a.py"}]
+            (result["paths"] if key == "skipped" else result)[key] = [{"path": "a.py"}]
             with self.assertRaises(ValueError):
-                semgrep.rows(
-                    result, "Scan completed successfully. Ran 3 rules on 2 files", NAMES
-                )
+                semgrep.rows(result, log, NAMES)
+        # The log counted findings that the document no longer holds.
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            semgrep.rows(clean, log.replace("0 findings", "5 findings"), NAMES)
+
+    def test_semgrep_keeps_an_unknown_truncation_in_one_token(self):
+        for name in ("SHA-512-t", "SHA-512.256", "sha512/t"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                grep([name])
+        self.assertEqual(grep(["sha-512-256"])["a.py"], {"uses": []})
+
+    def test_hoba_rejects_chunk_errors_and_missing_chunks(self):
+        chunk = {"skipped": "", "error": ""}
+        result = {
+            "tool": "hoba-sec",
+            "stats": {"files_scanned": 1, "files_skipped": {}, "chunks_failed": 0, "chunks": 1},
+            "files": [{"file": "a.py"}],
+            "occurrences": [],
+            "chunks": [chunk],
+        }
+        self.assertEqual(hoba.rows(result), {"a.py": {"uses": []}})
+        for chunks in ([{**chunk, "error": "scan failed"}], [], [chunk, chunk]):
+            with self.subTest(chunks=chunks), self.assertRaisesRegex(ValueError, "incomplete"):
+                hoba.rows({**result, "chunks": chunks})
+
+    def test_screen_output_with_a_repeated_key_is_refused(self):
+        text = '{"tool": "hoba-sec", "files": 1, "signs": [1], "signs": []}'
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            parse_json(text)
 
     def test_suite_vocabulary(self):
         names = ["SHA-1", "md5", "MD-5", "sha_1", "SHA-224", "SHA512_256", "SHA3-256"]

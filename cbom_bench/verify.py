@@ -2,12 +2,11 @@
 
 import ast
 import hashlib
-import json
 import re
 from pathlib import Path
 
 from . import ROLES, SUITES, USAGE, suites
-from .inputs import source_files
+from .inputs import read_json, source_files
 
 # SHA-2 of the three ASCII bytes abc, FIPS 180-4 algorithms.
 VECTORS = {
@@ -117,10 +116,11 @@ SHAPES = {
 }
 
 
-def inspect_form(source, form, group, symbol):
+def inspect_form(source, form, group, symbol, decoy):
     """Check the scenario a usage case claims to be, from its bytes alone.
 
     A removed-call control names no algorithm. Its group is a pairing label.
+    The seed fixes the identifier and which other algorithm a decoy names.
     """
     match = re.fullmatch(SHAPES[form], source, re.ASCII)
     require(match, f"source is not a {form} case")
@@ -132,6 +132,7 @@ def inspect_form(source, form, group, symbol):
             found["d"] in VECTORS and found["d"] != group,
             "decoy must name a different in-scope algorithm",
         )
+        require(found["d"] == decoy, "decoy does not match the seed")
 
 
 def inspect_roles(source):
@@ -173,7 +174,16 @@ def verify_registered(root, manifest):
 
 
 def verified_manifest(root: Path):
-    manifest = json.loads((root / "manifest.json").read_text())
+    file, sources = root / "manifest.json", root / "sources"
+    require(
+        not file.is_symlink() and not sources.is_symlink() and sources.is_dir(),
+        "expected a manifest file and a sources directory",
+    )
+    manifest = read_json(file)
+    require(
+        isinstance(manifest, dict) and set(manifest) == {"suite", "seed", "cases"},
+        "invalid manifest",
+    )
     suite = manifest["suite"]
     require(suite in SUITES, "unknown suite")
     seed = manifest["seed"]
@@ -181,8 +191,13 @@ def verified_manifest(root: Path):
     if suites.load(suite):
         return verify_registered(root, manifest)
     cases = manifest["cases"]
-    sources = root / "sources"
+    require(isinstance(cases, dict), "invalid manifest")
     require(set(cases) == {p.name for p in sources.iterdir()}, "source set mismatch")
+    fields = {"sha256", "group", "form", "uses"} | ({"mentions"} if suite == ROLES else set())
+    require(
+        all(isinstance(case, dict) and set(case) == fields for case in cases.values()),
+        "invalid case",
+    )
     forms = VECTORS if suite == ROLES else (
         "direct", "alias", "wrapper", "mixed", "comment", "string", "unused", "removed",
     )
@@ -218,8 +233,10 @@ def verified_manifest(root: Path):
         require(observed == case["uses"], f"incorrect truth {path}")
         active = case["form"] in {"direct", "alias", "wrapper", "mixed"}
         require(observed == ([case["group"]] if active else []), f"invalid pair {path}")
+        names = list(VECTORS)
+        decoy = names[(names.index(case["group"]) + 1 + int(key[16], 16) % 2) % 3]
         try:
-            inspect_form(source, case["form"], case["group"], "f_" + key[17:25])
+            inspect_form(source, case["form"], case["group"], "f_" + key[17:25], decoy)
         except ValueError as exc:
             raise ValueError(f"invalid scenario {path}: {exc}") from exc
     return manifest

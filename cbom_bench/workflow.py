@@ -13,7 +13,7 @@ from .assets import HASH_IDS
 from .baseline import keywords
 from .compare import errors, records
 from .generate import generate
-from .inputs import inventory, source_files
+from .inputs import digests, inventory, source_files
 from .report import report
 from .score import score
 from .verify import verified_manifest, verify_suite
@@ -42,11 +42,15 @@ def load_adapter(name):
     return module
 
 
+RESULTS = ("claims.json", "score.json", "report.html")
+
+
 def execute(root, suite, module, options, directory, label, repeat, planned):
     """One attempt. The record survives a failed scan. A score does not."""
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "raw").mkdir()
-    inputs = inventory(source_files(root / "sources"))
+    # Replaced below by the digests of the bytes the scanner was given.
+    inputs = inventory(digests(source_files(root / "sources")))
     record = attempt.start(suite, inputs, module, options, repeat, planned)
     try:
         record["scanner"] = module.identity(**options)
@@ -61,11 +65,16 @@ def execute(root, suite, module, options, directory, label, repeat, planned):
         claims = scan(
             root / "sources", module.adapter(directory / "raw", **factory), suite
         )
+        rows = claims["files"] if "files" in claims and "suite" in claims else claims
+        record["inputs"] = inventory({path: row["sha256"] for path, row in rows.items()})
         if hasattr(module, "reported"):
             record["scanner"]["reported"] = module.reported(directory / "raw")
         name = label or f"{module.NAME} {record['scanner'].get('version', '')}".strip()
         metrics = save(root, directory, claims, name, module.CLAIMS)
-    except Exception as exc:
+    except BaseException as exc:
+        # An interrupted or failed attempt keeps its raw output and no result.
+        for result in RESULTS:
+            (directory / result).unlink(missing_ok=True)
         attempt.finish(record, directory, "failed", f"{type(exc).__name__}: {exc}")
         raise
     attempt.finish(record, directory, "completed")
@@ -73,6 +82,11 @@ def execute(root, suite, module, options, directory, label, repeat, planned):
 
 
 def run(root, adapter, options, output, label=None, repeats=1):
+    """Run a trusted adapter module in this process.
+
+    The scanner it starts sees a detached copy of the sources. The adapter's
+    own code is not confined, so only run adapters you have read.
+    """
     manifest = verified_manifest(root)
     suite = manifest["suite"]
     module = load_adapter(adapter)
@@ -83,6 +97,8 @@ def run(root, adapter, options, output, label=None, repeats=1):
         )
     if repeats < 1:
         raise ValueError("expected at least one repeat")
+    if label is not None and not label.strip():
+        raise ValueError("empty run label")
     output.mkdir(parents=True, exist_ok=False)
     if repeats == 1:
         metrics = execute(root, suite, module, options, output, label, 1, 1)
@@ -92,30 +108,38 @@ def run(root, adapter, options, output, label=None, repeats=1):
     for index in range(1, repeats + 1):
         directory = output / f"repeat-{index:02d}"
         try:
-            completed.append(
-                execute(root, suite, module, options, directory, label, index, repeats)
-            )
-            print(f"Repeat {index}  " + summary(completed[-1], directory).split("\n")[0])
+            metrics = execute(root, suite, module, options, directory, label, index, repeats)
         except Exception as exc:  # Keep the planned repeats. Every failure stays on disk.
             failures.append(f"repeat {index}: {type(exc).__name__}: {exc}")
             print(f"Repeat {index}  failed. See {directory / 'attempt.json'}")
+            continue
+        completed.append(metrics)
+        print(f"Repeat {index}  " + summary(metrics, directory).split("\n")[0])
     result = stability(completed, repeats, failures)
     (output / "stability.json").write_text(
         json.dumps(result, indent=2, sort_keys=True) + "\n"
     )
+    changed = (
+        f"{len(result['unstable'])} decisions changed between repeats"
+        if result["comparable"]
+        else "repeats scored different roles, so they were not compared"
+    )
     print(
-        f"{len(completed)} of {repeats} repeats completed · "
-        f"{len(result['unstable'])} decisions changed between repeats\n"
+        f"{len(completed)} of {repeats} repeats completed · {changed}\n"
         f"Details {output / 'stability.json'}"
     )
-    if failures:
-        raise ValueError("; ".join(failures))
+    if failures or not result["comparable"]:
+        raise ValueError("; ".join(failures) or "repeats scored different roles")
 
 
 def stability(completed, planned, failures):
     """How often each error appeared. One repeat never stands in for the others."""
+    scopes = {tuple(metrics.get("scored_roles") or ()) for metrics in completed}
+    # A repeat that makes no claim for a role has no errors there. Counting
+    # that as agreement or as a change would invent a result.
+    comparable = len(scopes) <= 1
     counts = {}
-    for metrics in completed:
+    for metrics in completed if comparable else ():
         for error in errors(metrics):
             counts[error] = counts.get(error, 0) + 1
     rows = [
@@ -127,6 +151,7 @@ def stability(completed, planned, failures):
         "planned": planned,
         "completed": len(completed),
         "failed": failures,
+        "comparable": comparable,
         "scores": [headline(metrics) for metrics in completed],
         "errors": rows,
         "unstable": [row for row in rows if row["repeats"] != len(completed)],
@@ -137,13 +162,16 @@ def headline(metrics):
     """Usage counts for any suite, with totals only where every role was scored."""
     if "roles" in metrics:
         usage = metrics["roles"].get("uses")
+        files = metrics["files"]
     else:
         usage = metrics.get("usage", metrics)
-    result = {"exact_files": metrics["exact_files"], "files": metrics["files"]}
+        files = usage["files"]
+    result = {"exact_files": metrics["exact_files"], "files": files}
+    if "roles" in metrics:
+        result["scored_roles"] = metrics["scored_roles"]
     if usage:
         result.update({key: usage[key] for key in ("precision", "recall", "tp", "fp", "fn")})
-        if result["exact_files"] is None:
-            result["usage_exact_files"] = usage["exact_files"]
+        result["usage_exact_files"] = usage["exact_files"]
     return result
 
 
@@ -152,18 +180,24 @@ def summary(metrics, output):
         return "undefined" if value is None else f"{value:.1%}"
 
     numbers = headline(metrics)
-    exact = numbers["exact_files"]
-    files = (
-        f"Exact files {exact}/{numbers['files']}"
-        if exact is not None
-        else f"Exact usage files {numbers['usage_exact_files']}/{numbers['files']}"
-    )
-    lines = (
-        f"Usage precision {percent(numbers.get('precision'))}   "
-        f"Recall {percent(numbers.get('recall'))}   {files}\n"
+    total = numbers["files"]
+    if numbers["exact_files"] is not None:
+        files = f"Exact files {numbers['exact_files']}/{total}"
+    elif "usage_exact_files" in numbers:
+        files = f"Exact usage files {numbers['usage_exact_files']}/{total}"
+    else:
+        files = f"{total} files, scored for {', '.join(numbers['scored_roles'])}"
+    usage = (
+        f"Usage precision {percent(numbers['precision'])}   "
+        f"Recall {percent(numbers['recall'])}   "
+        if "precision" in numbers
+        else "Usage not claimed   "
     )
     page = output / "report.html"
-    return lines + (f"Explore {page}" if page.exists() else f"Score {output / 'score.json'}")
+    return (
+        usage + files + "\n"
+        + (f"Explore {page}" if page.exists() else f"Score {output / 'score.json'}")
+    )
 
 
 def demo(root, seed):

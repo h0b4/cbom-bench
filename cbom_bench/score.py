@@ -38,8 +38,10 @@ def score_verified(manifest, predictions):
             isinstance(row, dict) and row.get("sha256") == case["sha256"],
             f"stale result {path}",
         )
-        if suite == ROLES:
-            require(set(row) == {"sha256", "uses", "mentions"}, f"invalid row {path}")
+        # A row is the digest and the claims. Anything else, such as a status
+        # field reporting a failure, has no meaning here and must not pass.
+        fields = {"sha256", "uses"} | ({"mentions"} if suite == ROLES else set())
+        require(set(row) == fields, f"invalid row {path}")
 
     usage = measure(cases, predictions, "uses", suite)
     if suite == USAGE:
@@ -104,8 +106,13 @@ def score_registered(manifest, predictions):
         if role in claimed:
             report = measure(cases, files, role, suite, package.VOCABULARY)
             wrong[role] = {failure["path"] for failure in report["failures"]}
+            # A pair that never involves this role would be free credit for silence.
+            involved = [
+                pair for pair in pairs if any(cases[path][role] for path in pair["paths"])
+            ]
+            report["pairs_total"] = len(involved)
             report["pairs_correct"] = sum(
-                wrong[role].isdisjoint(pair["paths"]) for pair in pairs
+                wrong[role].isdisjoint(pair["paths"]) for pair in involved
             )
             roles[role] = report
     # A total over fewer roles would share a name with a different denominator.

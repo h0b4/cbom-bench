@@ -170,10 +170,11 @@ nondeterministic scan are distinct operations.
 The first integration is a versioned, portable record of an attempt.
 `cbom-bench run` writes it as `attempt.json` with schema
 `cbom-bench/attempt/v1`, for failed scans too. It holds an attempt ID, the
-repeat index, the tool's name, version and settings, the adapter and its
-claim rule, the benchmark version and commit, an inventory digest of the
-scanner-visible inputs, timestamps, the outcome and a digest of each
-retained file. It holds no seed, case label or answer. Keep it beside the
+repeat index, the tool's name, version and settings, the adapter, its claim
+rule and the names of the options it was given, the benchmark version and
+commit, an inventory digest of the bytes the scanner was given, timestamps,
+the outcome and a digest of each retained file. Option values stay out of
+the record. The adapter runs in the benchmark process and is trusted code. It holds no seed, case label or answer. Keep it beside the
 existing outputs. Leave the scanner submission JSON, the two-file comparison
 JSON and the offline HTML format independent of the catalog. The platform
 can import a local execution after it finishes. Running scanners through a

@@ -15,6 +15,7 @@ from cbom_bench.adapters import read_json, scan
 from cbom_bench.baseline import keywords
 from cbom_bench.compare import compare
 from cbom_bench.generate import generate
+from cbom_bench.inputs import inventory
 from cbom_bench.report import report
 from cbom_bench.workflow import run
 from scanners import hoba, hoba_screen
@@ -220,6 +221,125 @@ class Workflow(unittest.TestCase):
             read_json(output / "repeat-03" / "attempt.json")["outcome"], "failed"
         )
         self.assertEqual(read_json(output / "repeat-02" / "attempt.json")["repeat"], 2)
+
+    def adapter_module(self, name, body):
+        """A throwaway adapter module. body defines rows(directory, call)."""
+        (self.work / f"{name}.py").write_text(
+            "NAME, CLAIMS, calls = 'probe', 'test', []\n"
+            "def identity(): return {'name': NAME, 'version': '1', 'settings': {}}\n"
+            "def adapter(output):\n"
+            "    def invoke(directory):\n"
+            "        calls.append(1)\n"
+            "        return rows(directory, len(calls))\n"
+            "    return invoke\n" + body
+        )
+        if str(self.work) not in sys.path:
+            sys.path.insert(0, str(self.work))
+            self.addCleanup(sys.path.remove, str(self.work))
+        return name
+
+    def test_run_summarises_every_supported_role_set(self):
+        names = "{p.relative_to(directory).as_posix() for p in directory.rglob('*.py')}"
+        both = self.adapter_module(
+            "both_roles",
+            "ROLES = ('uses', 'mentions')\n"
+            f"def rows(directory, call): return {{n: {{'uses': [], 'mentions': []}} for n in {names}}}\n",
+        )
+        mentions = self.adapter_module(
+            "mentions_only",
+            f"def rows(directory, call): return {{n: {{'mentions': []}} for n in {names}}}\n",
+        )
+        roles = self.work / "roles-suite"
+        generate(roles, 1, ROLES)
+        semantics = self.work / "semantics-suite"
+        generate(semantics, 1, "python-hash-semantics-v1")
+        for root, module, text in (
+            (roles, both, "Exact files 0/9"),
+            (semantics, mentions, "Usage not claimed   30 files, scored for mentions"),
+        ):
+            shown = io.StringIO()
+            with redirect_stdout(shown):
+                run(root, module, {}, self.work / f"out-{module}")
+            self.assertIn(text, shown.getvalue())
+            record = read_json(self.work / f"out-{module}" / "attempt.json")
+            self.assertEqual(record["outcome"], "completed")
+        with redirect_stdout(io.StringIO()):
+            run(roles, both, {}, self.work / "out-both-repeats", repeats=2)
+        result = read_json(self.work / "out-both-repeats" / "stability.json")
+        self.assertEqual((result["completed"], result["unstable"]), (2, []))
+
+    def test_repeats_that_score_different_roles_are_not_compared(self):
+        names = "{p.name for p in directory.rglob('*.py')}"
+        module = self.adapter_module(
+            "changing_roles",
+            "def rows(directory, call):\n"
+            "    roles = ('uses',) if call == 1 else ('uses', 'mentions')\n"
+            f"    return {{n: {{role: [] for role in roles}} for n in {names}}}\n",
+        )
+        root = self.work / "semantics-suite"
+        generate(root, 1, "python-hash-semantics-v1")
+        output = self.work / "changing"
+        with self.assertRaisesRegex(ValueError, "different roles"), redirect_stdout(io.StringIO()):
+            run(root, module, {}, output, repeats=2)
+        result = read_json(output / "stability.json")
+        self.assertEqual((result["comparable"], result["errors"], result["unstable"]), (False, [], []))
+
+    def test_failed_attempts_keep_a_record_and_no_result(self):
+        with self.assertRaisesRegex(ValueError, "empty run label"):
+            run(self.root, "cbom_bench.baseline", {}, self.work / "blank", label=" ")
+        self.assertFalse((self.work / "blank").exists())
+        # A failure while writing the report must not leave a score behind.
+        output = self.work / "late"
+        with (
+            patch("cbom_bench.workflow.report", side_effect=ValueError("no report")),
+            self.assertRaisesRegex(ValueError, "no report"),
+        ):
+            run(self.root, "cbom_bench.baseline", {}, output)
+        self.assertEqual(read_json(output / "attempt.json")["outcome"], "failed")
+        for name in ("claims.json", "score.json", "report.html"):
+            self.assertFalse((output / name).exists())
+        # An adapter that exits the interpreter still leaves a record.
+        module = self.adapter_module(
+            "exits", "def rows(directory, call): raise SystemExit(1)\n"
+        )
+        with self.assertRaises(SystemExit):
+            run(self.root, module, {}, self.work / "exit")
+        record = read_json(self.work / "exit" / "attempt.json")
+        self.assertEqual((record["outcome"], record["error"]), ("failed", "SystemExit: 1"))
+
+    def test_attempt_records_scanned_bytes_and_no_option_values(self):
+        output = self.work / "options"
+        with self.assertRaises(TypeError):
+            run(self.root, "cbom_bench.baseline", {"token": "example-only"}, output)
+        text = (output / "attempt.json").read_text()
+        self.assertNotIn("example-only", text)
+        self.assertEqual(read_json(output / "attempt.json")["adapter"]["options"], ["token"])
+        # A nested file that happens to share the record's name is still listed.
+        module = self.adapter_module(
+            "nested",
+            "from cbom_bench.baseline import keywords\n"
+            "def adapter(output):\n"
+            "    def invoke(directory):\n"
+            "        (output / 'attempt.json').write_text('{}')\n"
+            "        return {k: {'uses': v['uses']} for k, v in keywords(directory).items()}\n"
+            "    return invoke\n"
+            "def rows(directory, call): return {}\n",
+        )
+        with redirect_stdout(io.StringIO()):
+            run(self.root, module, {}, self.work / "nested-out")
+        record = read_json(self.work / "nested-out" / "attempt.json")
+        self.assertIn("raw/attempt.json", record["artifacts"])
+        scanned = {path: case["sha256"] for path, case in self.cases.items()}
+        self.assertEqual(record["inputs"], inventory(scanned))
+
+    def test_report_keeps_a_sealed_seed_exact(self):
+        root = self.work / "sealed"
+        seed = 2**127 + 12345
+        generate(root, seed)
+        output = self.work / "sealed.html"
+        report(root, keywords(root / "sources"), output, "Keywords")
+        payload = json.loads(output.read_text().split("const data=", 1)[1].split(";\n", 1)[0])
+        self.assertEqual(payload["seed"], str(seed))
 
     def test_changes_even_when_totals_tie(self):
         after = copy.deepcopy(self.claims)

@@ -8,12 +8,12 @@ does not identify individual files without findings. For a collection of
 project directories, run the action separately on each project.
 """
 
-import json
 import re
 from pathlib import Path
 from zipfile import ZipFile
 
 from cbom_bench.assets import HASH_IDS
+from cbom_bench.inputs import parse_json
 
 from ._local import assets, check, inputs, run
 
@@ -70,7 +70,7 @@ def adapter(output, *, tools, vocabulary=HASH_IDS):
             },
         )
         return rows(
-            json.loads((destination / "cbom/cbom.json").read_text()),
+            parse_json((destination / "cbom/cbom.json").read_text()),
             log,
             names,
             directory,

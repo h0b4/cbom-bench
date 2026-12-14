@@ -1,7 +1,9 @@
 """Run each verified fixture once and record the hash constructors it invokes.
 
-This is the only module that executes fixture code. It does so only after
-``cbom_bench.verify.verified_manifest`` has accepted every byte of the suite.
+This is the only module that executes fixture code. ``observe`` and
+``observed_manifest`` do so only after ``cbom_bench.verify.verified_manifest``
+has accepted every byte of the suite. ``run_file`` is the mechanism beneath
+them. It verifies nothing, so call it only on a program you would run anyway.
 The static verifiers admit a closed language of exact text shapes, and that is
 what makes execution safe. The child process below is isolated for hygiene and
 repeatability. It is not a sandbox. When verification fails nothing runs.
@@ -37,7 +39,9 @@ WORKLOAD = "run-module-as-main"
 # Vocabulary ids with a constructor attribute of the same name on hashlib.
 CONSTRUCTORS = ("md5", "sha1", "sha224", "sha256", "sha384", "sha512")
 
-# Runs in the child as ``python -I -B -c TRACER target tree report id...``.
+# Runs in the child as ``python -I -S -B -c TRACER target tree report id...``.
+# Without ``site`` no installed package is importable and no startup file can
+# load one first, so the result does not depend on the environment.
 # The observation goes to the report file, which is outside the source tree
 # and is written only after the fixture returns. Standard output is not read.
 TRACER = r"""
@@ -57,9 +61,12 @@ def record(name, original):
 def by_name(original):
     def new(*args, **kwargs):
         name = args[0] if args else kwargs.get("name")
-        if isinstance(name, str) and name.lower() in names:
-            seen.add(name.lower())
-        return original(*args, **kwargs)
+        result = original(*args, **kwargs)
+        # Ask the object which algorithm it is. Spellings such as SHA-256 vary.
+        resolved = str(getattr(result, "name", name)).lower().replace("-", "")
+        if resolved in names:
+            seen.add(resolved)
+        return result
     return new
 
 
@@ -134,7 +141,7 @@ def run_file(path, vocabulary, timeout=30, *, sources=None):
         tree, report = Path(tmp, "sources"), Path(tmp, "observation.json")
         write_tree(tree, files)
         target = tree / name
-        command = [sys.executable, "-I", "-B", "-c", TRACER]
+        command = [sys.executable, "-I", "-S", "-B", "-c", TRACER]
         command += [str(target), str(tree), str(report), *names]
         try:
             done = subprocess.run(

@@ -9,10 +9,10 @@ adapter's choice, made to show what the screen contributes before any
 classifier reads the code.
 """
 
-import json
 import subprocess
 
 from cbom_bench.assets import HASH_IDS
+from cbom_bench.inputs import parse_json
 
 from ._local import file_name, inputs
 from .hoba import algorithms
@@ -57,6 +57,6 @@ def adapter(output, executable, vocabulary=HASH_IDS):
             capture_output=True, text=True, timeout=600, check=True,
         )
         (output / "screen.json").write_text(result.stdout)
-        return rows(json.loads(result.stdout), names, vocabulary, directory=directory)
+        return rows(parse_json(result.stdout), names, vocabulary, directory=directory)
 
     return invoke

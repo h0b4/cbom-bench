@@ -118,6 +118,58 @@ class Suite(unittest.TestCase):
         (self.root / "manifest.json").write_text(json.dumps(self.manifest))
         self.assertEqual(len(verify(self.root)), 24)
 
+    def test_decoy_must_be_the_one_the_seed_chose(self):
+        path = next(p for p, c in self.cases.items() if c["form"] == "mixed")
+        file = self.root / "sources" / path
+        call, decoy = file.read_text().strip().split("\n")[1:]
+        called = self.cases[path]["group"]
+        shown = next(name for name in ("sha256", "sha384", "sha512") if name in decoy)
+        other = next(
+            name for name in ("sha256", "sha384", "sha512") if name not in (called, shown)
+        )
+        self.rewrite(called, "mixed", file.read_text().replace(decoy, decoy.replace(shown, other)))
+        with self.assertRaisesRegex(ValueError, "decoy does not match the seed"):
+            verify(self.root)
+
+    def test_manifest_and_rows_carry_nothing_extra(self):
+        text = (self.root / "manifest.json").read_text()
+        path = next(iter(self.cases))
+        for change in (
+            lambda m: m.update(note="extra"),
+            lambda m: m["cases"][path].update(status="ok"),
+            lambda m: m.update(cases=[]),
+        ):
+            manifest = json.loads(text)
+            change(manifest)
+            (self.root / "manifest.json").write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, "invalid"):
+                verify(self.root)
+        (self.root / "manifest.json").write_text(text.replace('"seed": 42', '"seed": 7, "seed": 42'))
+        with self.assertRaisesRegex(ValueError, "duplicate JSON key"):
+            verify(self.root)
+        (self.root / "manifest.json").write_text(text)
+        self.assertEqual(len(verify(self.root)), 24)
+        # A row that reports its own failure is not an empty result.
+        self.results[path]["status"] = "failed"
+        with self.assertRaisesRegex(ValueError, "invalid row"):
+            score(self.root, self.results)
+
+    def test_links_and_empty_directories_are_refused(self):
+        sources = self.root / "sources"
+        moved = self.root.parent / "elsewhere"
+        sources.rename(moved)
+        sources.symlink_to(moved, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "sources directory"):
+            verify(self.root)
+        sources.unlink()
+        moved.rename(sources)
+        self.assertEqual(len(verify(self.root)), 24)
+        semantics = self.root.parent / "semantics"
+        generate(semantics, 42, "python-hash-semantics-v1")
+        (semantics / "sources" / "extra.py").mkdir()
+        with self.assertRaisesRegex(ValueError, "unexpected input"):
+            verify(semantics)
+
     def test_reject_unsupported(self):
         for source in [
             "result = unknown()",

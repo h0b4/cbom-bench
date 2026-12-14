@@ -75,9 +75,26 @@ class Semantics(unittest.TestCase):
         usage = report["roles"]["uses"]
         self.assertEqual((usage["tp"], usage["fp"], usage["fn"]), (21, 24, 0))
         # Only adding a string that repeats the called name leaves it right.
-        self.assertEqual(usage["pairs_correct"], 3)
+        self.assertEqual((usage["pairs_correct"], usage["pairs_total"]), (3, 18))
         for total in ("exact_files", "role_accuracy", "pairs_correct"):
             self.assertIsNone(report[total])
+
+    def test_silence_earns_no_pair_for_a_role_it_never_involves(self):
+        report = score(self.root, self.results)
+        self.assertEqual(
+            [report["roles"][role]["pairs_total"] for role in ROLES], [18, 9, 15]
+        )
+        silent = {
+            "suite": SUITE,
+            "roles": ["uses"],
+            "files": {
+                path: {"sha256": row["sha256"], "uses": []}
+                for path, row in self.files.items()
+            },
+        }
+        usage = score(self.root, silent)["roles"]["uses"]
+        # Turning a string into a comment involves no call in either file.
+        self.assertEqual((usage["pairs_correct"], usage["exact_files"]), (0, 9))
 
     def test_roles_are_scored_separately(self):
         self.files[self.find("import_only")]["imports"] = []

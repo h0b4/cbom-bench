@@ -61,7 +61,9 @@ claims are wrong. This is why a user needs both the summary and the example.
 
 Use the [comparison command](README.md#compare-runs) to inspect all runs on each
 file. Results describe the tested cases. The current Python suites cannot
-establish production accuracy or runtime execution.
+establish production accuracy. `verify --execute` runs each verified file
+once as a script and records which constructors it called. That covers one
+workload and says nothing about other inputs or deployments.
 
 ## Platform journeys
 

@@ -51,7 +51,9 @@ def rows(result, vocabulary=HASH_IDS, *, names=None, directory="sources"):
         or stats["chunks_failed"] != 0
         or stats["files_skipped"]
         or stats["files_scanned"] != len(result["files"])
-        or any(c["skipped"] for c in result.get("chunks", []))
+        or any(c["skipped"] or c.get("error") for c in result.get("chunks", []))
+        # Every chunk the totals count must be listed, so none can hide an error.
+        or stats.get("chunks", 0) != len(result.get("chunks", []))
     ):
         raise ValueError("incomplete Hoba scan")
     if names is None:

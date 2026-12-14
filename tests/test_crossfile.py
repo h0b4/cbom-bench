@@ -402,7 +402,8 @@ class Crossfile(unittest.TestCase):
                 {"app.py": self.cases[removed]},
             ),
             "provider missing": ("unsupported project", {}, {}, [start_provider]),
-            "project missing": ("incomplete suite", {}, {}, [start, start_provider]),
+            # Its files are gone and the empty directory left behind is refused.
+            "project missing": ("unexpected input", {}, {}, [start, start_provider]),
             "removed call restored": (
                 "seed or case mismatch",
                 {removed: self.text("from_import")},

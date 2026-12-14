@@ -1,23 +1,14 @@
 """Run a scanner against a detached source tree and bind completed rows to bytes."""
 
 import hashlib
-import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import ROLES, SUITES, USAGE, suites
 from .assets import HASH_IDS
-from .inputs import source_files
+from .inputs import parse_json, read_json, source_files, unique
 
-
-def unique(items):
-    if len(dict(items)) != len(items):
-        raise ValueError("duplicate JSON key")
-    return dict(items)
-
-
-def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
+__all__ = ["parse_json", "read_json", "scan", "unique"]
 
 
 def scan(sources, adapter, suite=USAGE):

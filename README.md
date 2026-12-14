@@ -131,7 +131,10 @@ python3 -m cbom_bench run runs/demo --adapter cbom_bench.baseline -o runs/keywor
 | `score.json` and `report.html` | The score and the offline explorer. |
 
 A failed or incomplete scan still leaves `attempt.json` with the error. It
-leaves no claims and no score. The record names no seed, case label or expected
+leaves no claims and no score. The input inventory covers the bytes the
+adapter was given. The record lists the names of the `--set` options and not
+their values, so a path or token passed that way stays out of it. Settings
+that affect results belong in the adapter's `identity`. The record names no seed, case label or expected
 answer, so it can travel with the raw output. Keep the other files private
 during evaluation.
 
@@ -142,6 +145,13 @@ stays on disk and the command exits with an error after the planned repeats.
 
 An adapter is an importable Python module. Pass tool locations and settings
 with `--set KEY=VALUE`. Each module's docstring lists its options.
+
+**An adapter is trusted code.** It runs inside the benchmark process with
+your permissions, so it could read the suite's manifest or an earlier
+repeat's output. `run` hands it only a copy of the sources, and the bundled
+adapters pass only that copy to their tool. Review an adapter you did not
+write before you rely on its score, and run an untrusted tool in its own
+sandbox.
 
 | Adapter | Tool |
 | --- | --- |
@@ -495,8 +505,12 @@ role is never scored as zero. The top-level `exact_files`, `role_accuracy`
 and `pairs_correct` are null unless every role is claimed, because a total
 over fewer roles would put a different denominator under the same name.
 
+A role's own pair count covers the pairs in which some file has that role.
+Turning a string into a comment involves no call, so it is not a usage pair
+and a silent scanner earns nothing for it.
+
 The keyword baseline claims usage only. Expect usage precision 0.467, recall
-1.0, nine of 30 files exact for usage and three of 21 usage pairs.
+1.0, nine of 30 files exact for usage and three of 18 usage pairs.
 
 ## Python hash cross-file v1
 
@@ -522,7 +536,8 @@ projects import the function directly, through its module and under an alias.
 One keeps the import and removes the call. Two place a second provider beside
 the first with the same function name and a different algorithm. The caller
 imports from one module, then from the other, and its usage must follow the
-import path. The seed changes only directory, module, function and alias names.
+import path. The seed changes directory, module, function and alias names. It
+also chooses which of the other two algorithms the second provider calls.
 
 The verifier resolves each import to a sibling file, requires that file to
 define the imported function and checks the exact text of every file. Twelve
@@ -605,8 +620,8 @@ construct. Version the suite when its meaning or case mix changes. A new suite
 is a package under `cbom_bench/suites/` with separate `generate` and `verify`
 modules and one line in the registry. Its verifier derives the whole case
 table from the bytes and never imports the generator. Future work
-includes cross-file calls, richer variants, and additional
-scanner adapters. Keep unknowns outside the scored universe and document coverage.
+includes richer variants, a second language and more workloads for the
+runtime check. Keep unknowns outside the scored universe and document coverage.
 
 ## License
 

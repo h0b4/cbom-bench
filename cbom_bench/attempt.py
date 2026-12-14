@@ -65,7 +65,9 @@ def start(suite, inputs, module, options, repeat, planned):
         "adapter": {
             "module": module.__name__,
             "claims": module.CLAIMS,
-            "options": dict(sorted(options.items())),
+            # Names only. A value can be a credential or a private path. The
+            # settings that affect results belong in the scanner identity.
+            "options": sorted(options),
         },
         "environment": {
             "python": platform.python_version(),
@@ -82,7 +84,7 @@ def finish(record, directory, outcome, error=None):
     record["artifacts"] = {
         file.relative_to(directory).as_posix(): hashlib.sha256(file.read_bytes()).hexdigest()
         for file in sorted(directory.rglob("*"))
-        if file.is_file() and not file.is_symlink() and file.name != "attempt.json"
+        if file.is_file() and not file.is_symlink() and file != directory / "attempt.json"
     }
     (directory / "attempt.json").write_text(
         json.dumps(record, indent=2, sort_keys=True) + "\n"
