@@ -100,6 +100,16 @@ summary{text-decoration:underline;text-underline-offset:4px}
 .claims{overflow-x:auto}
 .claims table{min-width:320px}
 .claims table:has(tr>:nth-child(4)){min-width:440px}
+.claims table:has(tr>:nth-child(5)){min-width:560px}
+.claims table:has(tr>:nth-child(6)){min-width:680px}
+#scores tr.section>*{background:var(--bg);padding-top:6px;padding-bottom:6px;border-top:1px solid var(--edge)}
+#scores tr.section th{text-transform:uppercase;letter-spacing:.06em}
+#scores tr.section td{text-align:left;font-weight:400;color:var(--muted);white-space:normal}
+#scores tr.section span{display:inline-block}
+table td.unclaimed{color:var(--muted);font-weight:400}
+.file{display:flex;gap:2px 14px;flex-wrap:wrap;align-items:baseline;margin:16px 0 -6px;font-size:13px;overflow-wrap:anywhere}
+.file span{font-weight:600}
+#detail .pairs th div{font-weight:400}
 #compareLabel{overflow-wrap:anywhere}
 #detail tr.verified{background:var(--raised)}
 #detail tr.verified th{color:var(--ink)}
@@ -142,6 +152,7 @@ footer{padding:16px 0 26px;font-size:12px}
  #layout{grid-template-columns:1fr}#list{max-height:172px}
  .scroll tr>*:first-child{min-width:115px;width:115px;max-width:115px}
  .scroll table{font-size:12px}
+ #scores tr.section span{position:sticky;left:127px;max-width:calc(94vw - 145px)}
  #switch button{padding:11px 10px}#detail{padding:14px;scroll-margin:10px}
  td,th{font-size:13px;padding:8px 4px}
 }
@@ -205,10 +216,26 @@ function add(parent,tag,text,style){
 }
 const {runs,cases}=data;
 const several=runs.length>1;
-const mentions=Boolean(runs[0].metrics.mentions);
-const roles=mentions?['uses','mentions']:['uses'];
+// One model for three payload shapes. A registered suite names its roles,
+// pairs and wording in the data. The two original suites keep their own text.
+const registered=Array.isArray(data.roles);
+const mentions=!registered&&Boolean(runs[0].metrics.mentions);
+const suiteRoles=registered?data.roles:mentions?['uses','mentions']:['uses'];
+const roles=registered?data.scored_roles:suiteRoles;
+const unscored=registered?data.unscored_roles:[];
+for(const run of runs){
+  const m=run.metrics;
+  run.roles=registered?m.roles:mentions?{uses:m.usage,mentions:m.mentions}:{uses:m};
+}
+for(const c of cases) c.truth=registered?c.verified:c;
+const byPath=new Map(cases.map(c=>[c.path,c]));
 const percent=n=>n==null?'No claims':(100*n).toFixed(1).replace(/\.0$/,'')+'%';
-const names=values=>values.map(x=>x.toUpperCase().replace('SHA','SHA-')).join(', ')||'None';
+const names=values=>values.map(x=>data.names?.[x]||x.toUpperCase().replace('SHA','SHA-')).join(', ')||'None';
+const human=id=>id.replaceAll('_',' ').replaceAll('.',' · ').replace(/^./,letter=>letter.toUpperCase());
+const series=(items,word='and')=>items.length>1?items.slice(0,-1).join(', ')+' '+word+' '+items.at(-1):items.join('');
+const folder=path=>path.slice(0,path.lastIndexOf('/')+1);
+const file=path=>path.slice(path.lastIndexOf('/')+1);
+const theseRuns=several?'these runs':'this run';
 const labels={mixed:'Call + misleading comment',string:'String literal',comment:'Comment only',
  unused:'Unused import',removed:'Removed call',alias:'Aliased import',wrapper:'Local wrapper',direct:'Direct call'};
 const notes={mixed:'A real call sits next to a comment naming another algorithm. Only the call counts.',
@@ -219,8 +246,11 @@ const notes={mixed:'A real call sits next to a comment naming another algorithm.
   alias:'The imported function is called under a local name. The algorithm stays the same.',
   wrapper:'The module calls a local function that calls the hash algorithm.',
   direct:'The assignment calls the hash function directly.'};
-function title(c){return labels[c.form]||names([c.group])+' comment · '+names([c.form])+' call'}
-function groupName(k){return mentions?names([k])+' comment':labels[k]}
+function title(c){return registered?human(c.form):labels[c.form]||names([c.group])+' comment · '+names([c.form])+' call'}
+function groupName(k){return registered?human(k):mentions?names([k])+' comment':labels[k]}
+function answer(c){
+  return suiteRoles.map(role=>human(role)+' '+(c.truth[role].length?names(c.truth[role]):'none')+'.').join(' ');
+}
 function pairs(m){
   if(mentions) return m.pairs_correct+' / '+m.pairs.length;
   return Object.values(m.pairs_correct).reduce((a,b)=>a+b,0)+' / '+(Object.keys(m.pairs_correct).length*m.pairs_per_form);
@@ -252,19 +282,35 @@ const sortedGroups=[...groups].sort((a,b)=>{
   return total(a[1])-total(b[1])||a[0].localeCompare(b[0]);
 });
 cases.sort((a,b)=>Number(b.differs)-Number(a.differs)||a.correct-b.correct||
-  a.form.localeCompare(b.form)||a.group.localeCompare(b.group));
+  a.form.localeCompare(b.form)||a.group.localeCompare(b.group)||a.path.localeCompare(b.path));
 
 $('suite').textContent=data.suite+' / seed '+data.seed+' / '+cases.length+' Python files';
-const suiteName=mentions?'Hash calls and comment mentions':'Hash usage';
+const suiteName=registered?data.title:mentions?'Hash calls and comment mentions':'Hash usage';
 $('title').textContent=several?suiteName+' · '+runs.length+' runs':runs[0].label;
 document.title=$('title').textContent+' · CBOM Bench';
-const question=mentions?'When the call changes but the comment stays the same, can a tool identify both roles?':
+const question=registered?data.question:mentions?'When the call changes but the comment stays the same, can a tool identify both roles?':
  'Can a tool find SHA-2 calls and ignore names in text and unused imports?';
 $('purpose').textContent=data.purpose||question;
 const different=cases.filter(c=>c.differs).length;
 const allRight=cases.filter(c=>c.correct===runs.length).length;
 const allWrong=cases.filter(c=>!c.correct).length;
+function roleFindings(){
+  const lines=roles.map(role=>{
+    const rows=runs.map(run=>run.roles[role]), total=rows[0].tp+rows[0].fn;
+    if(!several) return human(role)+' · '+rows[0].tp+' of '+total+' verified claims found. '+rows[0].fp+' extra claims.';
+    const found=rows.map(r=>r.tp), extra=rows.map(r=>r.fp);
+    const low=Math.min(...found), high=Math.max(...found), least=Math.min(...extra), most=Math.max(...extra);
+    return human(role)+' · '+(low===high?'Every run found '+(low===total?'all '+total:low+' of '+total):
+      'Runs found between '+low+' and '+high+' of '+total)+' verified claims. '+
+      (least===most?'Each run made '+least+' extra claims.':'Extra claims ranged from '+least+' to '+most+'.');
+  });
+  if(unscored.length) lines.push((several?'These runs do':'This run does')+' not claim '+series(unscored,'or')+
+    ', so exact files and pairs have no total.');
+  else if(!several) lines.push(allRight+' of '+cases.length+' files exactly right.');
+  return lines.join(' ');
+}
 function findings(){
+  if(registered) return roleFindings();
   const metrics=runs.map(r=>r.metrics.usage||r.metrics);
   const u=metrics[0];
   if(!several){
@@ -291,10 +337,14 @@ function explain(heading,description){
   const line=add(guide,'p','');
   add(line,'strong',heading+' ');line.append(description);
 }
-explain('What counts?', 'Each file gets one decision per algorithm (SHA-256, SHA-384 and SHA-512) for each scored role. '
+explain('What counts?', registered?'Each file gets one decision per algorithm ('+series(Object.values(data.names))+') for each scored role. '
+  +'This suite has the roles '+series(suiteRoles)+'. One algorithm may have several roles in one file.'
+  +(unscored.length?' '+(several?'These runs claim ':'This run claims ')+'only '+series(roles)+'. A role without claims is not scored. It never counts as zero or as an error.':''):
+  'Each file gets one decision per algorithm (SHA-256, SHA-384 and SHA-512) for each scored role. '
   +(mentions?'Usage means a call. Mention means a name in the comment. One algorithm may have both roles.':
   'Only a call counts as usage. An import, a string or a comment alone should yield no usage claim.'));
-explain('What is verified?', 'The verifier resolves calls in the source and checks known digests. It never runs the files. '
+explain('What is verified?', (registered?'The verifier function '+data.verifier+' derives every role from the source bytes. It never runs the files. ':
+  'The verifier resolves calls in the source and checks known digests. It never runs the files. ')
   +'The seed controls which names appear in this version of the examples. These results describe only this small Python suite.');
 if(several){
   explain('What is a run?', 'A run is one complete set of claims. Compare tools, releases or configurations on the same verified inputs. Choose a previous release as the reference to check for regressions.');
@@ -302,12 +352,19 @@ if(several){
   explain('What is a disagreement?', 'At least two runs reported different claims for a file. Runs can disagree even if every run made an error. Agreement alone cannot establish correctness.');
 }
 explain('How do I read the scores?', 'Precision is the share of reported claims that were correct. Recall is the share of verified positives found. Read them together because returning fewer results can reduce false alarms and miss calls. No claims means precision is undefined.');
-explain('What is an exact file?', 'All scored roles and algorithms match the verified answer with no extra or missing claims. False alarms count extra usage claims.');
-explain('What is a pair?',mentions?
+explain('What is an exact file?', registered?'Every algorithm matches the verified answer with no extra or missing claims. The table counts exact files for each scored role. '
+  +'The total needs every role of the suite. It is not available when a run leaves a role unclaimed.':
+  'All scored roles and algorithms match the verified answer with no extra or missing claims. False alarms count extra usage claims.');
+explain('What is a pair?',registered?
+  'A pair is a small set of files that differ by one change. A run gets a pair right for a role when no file in the pair has an extra or missing claim for that role. '
+  +'This suite has '+data.pairs.length+' pairs. The pair total needs every role of the suite.':mentions?
   'A starting file calls the algorithm in its comment. A second file changes only the call. Both roles must be correct in both files. Three starting calls with two replacements each give six pairs.':
   'Each direct call has four variations. An alias, a wrapper and a misleading comment should preserve the usage. Removing the call should clear it. Both files must be exactly right. The 12 pairs exclude strings, unused imports and comment-only files.');
 explain('How do I reproduce this test?', 'Generate '+data.suite+' with seed '+data.seed+' at the same benchmark revision. Verify it and scan only the sources. Keep the scanner versions and settings with the results.');
-$('matrixTitle').textContent=mentions?'Exact files by fixed comment':'Exact files by scenario';
+$('matrixTitle').textContent=registered?(unscored.length?'Files exact for '+series(roles)+' by form':'Exact files by form'):
+  mentions?'Exact files by fixed comment':'Exact files by scenario';
+if(registered) $('scenarioHelp').textContent='Green means exact'+(unscored.length?' for the scored roles':'')+
+  '. Stripes mark errors. Select a form to inspect all runs on its files.';
 $('legend').textContent='Each segment represents one file';
 $('scope').textContent=several?'Select a change count to inspect errors by file, algorithm and role.':
   'Precision measures the accuracy of reported claims. Recall measures how many verified positives were found.';
@@ -336,34 +393,82 @@ function runRow(body,run){
   if(several&&run===reference) add(label,'small','Reference');
   return row;
 }
+function ratios(row,r){
+  const precision=add(row,'td',percent(r.precision));
+  const recall=add(row,'td',percent(r.recall));
+  add(precision,'small',r.tp+' / '+(r.tp+r.fp)+' reported');
+  add(recall,'small',r.tp+' / '+(r.tp+r.fn)+' verified');
+}
+// A count for one role is text. The count for every scored role opens its files.
+function changeCells(row,run,role){
+  for(const key in kinds){
+    const cell=add(row,'td','');
+    if(run===reference){cell.textContent='—';continue}
+    const count=run.changes[key].filter(e=>role==null||e.role===role).length;
+    if(!count){cell.textContent='0';continue}
+    if(role!=null){add(cell,'span',count,tones[key]);continue}
+    const button=add(cell,'button',count,tones[key]);
+    button.setAttribute('aria-label',run.label+' · '+count+' '+kinds[key]+' errors');
+    button.onclick=()=>narrow(key+'-'+run.index);
+  }
+}
+// One section per role of the suite, then the totals that need every role.
+function roleScores(){
+  const fields=['Run','Precision','Recall','Exact files','Pairs'];
+  if(several) fields.push(...Object.values(kinds));
+  const body=headings($('scores'),fields);
+  const totals=suiteRoles.length>1;
+  function section(label,note){
+    const row=add(body,'tr','','section');
+    add(row,'th',label).scope='row';
+    const cell=add(row,'td','');
+    cell.colSpan=fields.length-1;
+    add(cell,'span',note);
+  }
+  for(const role of suiteRoles){
+    if(!roles.includes(role)){
+      section(human(role),'Not claimed by '+theseRuns+'. This role has no score.');
+      continue;
+    }
+    section(human(role),'');
+    for(const run of runs){
+      const row=runRow(body,run), r=run.roles[role];
+      ratios(row,r);
+      add(row,'td',r.exact_files+' / '+cases.length);
+      add(row,'td',r.pairs_correct+' / '+run.metrics.pairs_total);
+      if(several) changeCells(row,run,totals?role:null);
+    }
+  }
+  if(!totals) return;
+  const reason=human(series(unscored))+' not claimed';
+  section('All roles',unscored.length?'Exact files and pairs are not available. A total needs every role of the suite.':'');
+  for(const run of runs){
+    const row=runRow(body,run), m=run.metrics;
+    add(row,'td','').colSpan=2;
+    for(const [count,all] of [[m.exact_files,cases.length],[m.pairs_correct,m.pairs_total]]){
+      if(count==null) add(add(row,'td','Not available','unclaimed'),'small',reason);
+      else add(row,'td',count+' / '+all);
+    }
+    if(several) changeCells(row,run,null);
+  }
+}
 function renderScores(){
   const fields=['Run','Usage precision','Usage recall'];
   if(mentions) fields.push('Mention precision','Mention recall');
   fields.push('Exact files','False alarms','Pairs');
   if(several) fields.push(...Object.values(kinds));
-  const scores=headings($('scores'),fields);
-  const matrix=headings($('grid'),['Run',...sortedGroups.map(([k])=>k==='mixed'?'Call + decoy':groupName(k))]);
+  const matrix=headings($('grid'),['Run',...sortedGroups.map(([k])=>!registered&&k==='mixed'?'Call + decoy':groupName(k))]);
   $('compareLabel').textContent=several?'Changes relative to '+reference.label:'Verified source is the answer key';
+  const scores=registered?roleScores():headings($('scores'),fields);
   for(const run of runs){
-    const row=runRow(scores,run);
-    const m=run.metrics, u=m.usage||m;
-    for(const r of mentions?[u,m.mentions]:[u]){
-      const precision=add(row,'td',percent(r.precision));
-      const recall=add(row,'td',percent(r.recall));
-      add(precision,'small',r.tp+' / '+(r.tp+r.fp)+' reported');
-      add(recall,'small',r.tp+' / '+(r.tp+r.fn)+' verified');
-    }
-    add(row,'td',m.exact_files+' / '+cases.length);
-    add(row,'td',u.fp,u.fp?'bad':'good');
-    add(row,'td',pairs(m));
-    if(several) for(const key in kinds){
-      const cell=add(row,'td','');
-      if(run===reference){cell.textContent='—';continue}
-      const count=run.changes[key].length;
-      if(!count){cell.textContent='0';continue}
-      const button=add(cell,'button',count,tones[key]);
-      button.setAttribute('aria-label',run.label+' · '+count+' '+kinds[key]+' errors');
-      button.onclick=()=>narrow(key+'-'+run.index);
+    if(!registered){
+      const row=runRow(scores,run);
+      const m=run.metrics, u=run.roles.uses;
+      for(const role of roles) ratios(row,run.roles[role]);
+      add(row,'td',m.exact_files+' / '+cases.length);
+      add(row,'td',u.fp,u.fp?'bad':'good');
+      add(row,'td',pairs(m));
+      if(several) changeCells(row,run,null);
     }
     const groupRow=runRow(matrix,run);
     for(const [k,items] of sortedGroups){
@@ -391,7 +496,7 @@ function updateReference(){
   if(several) filter('disagree','Runs disagree',cases.filter(c=>c.differs));
   filter('wrong',several?'Any run with errors':'Cases with errors',cases.filter(c=>c.correct<runs.length));
   if(several) filter('shared','Every run has errors',cases.filter(c=>!c.correct));
-  filter('right',several?'All runs exact':'Exact matches',cases.filter(c=>c.correct===runs.length));
+  filter('right',unscored.length?'No errors in scored roles':several?'All runs exact':'Exact matches',cases.filter(c=>c.correct===runs.length));
   for(const [k,items] of sortedGroups) filter('group-'+k,groupName(k),items);
   for(const run of runs){
     if(!several) break;
@@ -419,19 +524,35 @@ function show(c){
   add(top,'strong',status(c),tone(c));
   add(top,'small',c.path);
   add(panel,'h2',title(c)+(mentions?'':' · '+names([c.group])));
-  add(panel,'p',notes[c.form]||'The call uses '+names(c.uses)+'. The comment mentions '+names(c.mentions)+'.','why');
-  const code=add(panel,'pre','');
-  for(const line of c.source.trimEnd().split('\n')) add(code,'div',line,line.startsWith('#')?'comment':'');
+  add(panel,'p',registered?'Verified answer. '+answer(c):
+    notes[c.form]||'The call uses '+names(c.uses)+'. The comment mentions '+names(c.mentions)+'.','why');
+  // A project is every file in one directory. One file cannot show a cross-file answer.
+  const project=registered&&folder(c.path)?cases.filter(p=>p!==c&&folder(p.path)===folder(c.path))
+    .sort((a,b)=>a.path.localeCompare(b.path)):[];
+  if(project.length){
+    add(panel,'p','This file belongs to a project of '+(project.length+1)+' files. The answer can depend on the other files, so the whole project is shown.');
+    add(add(panel,'div','','file'),'span',file(c.path)+' · selected file');
+  }
+  listing(panel,c.source);
+  for(const p of project){
+    const head=add(panel,'div','','file');
+    const link=add(head,'a',file(p.path));link.href='#'+p.path;
+    link.onclick=event=>{event.preventDefault();selectCase(p,true)};
+    add(head,'small','Verified answer. '+answer(p));
+    listing(panel,p.source);
+  }
+  if(project.length) add(panel,'p','The claims below are for '+file(c.path)+'.','note');
   const table=add(add(panel,'div','','claims'),'table','');
-  const body=headings(table,['Run','Usage',...(mentions?['Mention']:[]),...(several?['Changes']:[])]);
-  const answer=add(body,'tr','','verified');
-  add(answer,'th','Verified').scope='row';
-  for(const role of roles) add(answer,'td',names(c[role]));
-  if(several) add(answer,'td','Answer key');
+  const body=headings(table,['Run',...(registered?suiteRoles.map(human):['Usage',...(mentions?['Mention']:[])]),...(several?['Changes']:[])]);
+  const verified=add(body,'tr','','verified');
+  add(verified,'th','Verified').scope='row';
+  for(const role of suiteRoles) add(verified,'td',names(c.truth[role]));
+  if(several) add(verified,'td','Answer key');
   for(const run of runs){
     const row=runRow(body,run);
     const claims=c.claims[run.index];
-    for(const role of roles){
+    for(const role of suiteRoles){
+      if(!roles.includes(role)){add(row,'td','Not claimed by this run','unclaimed');continue}
       const correct=!run.errors.some(e=>e.path===c.path&&e.role===role);
       add(row,'td',(correct?'✓ ':'× ')+names(claims[role]),correct?'good':'bad');
     }
@@ -443,14 +564,16 @@ function show(c){
           add(cell,'div',kinds[key]+' · '+describe(e),tones[key]);
         }
       }
-      if(!cell.children.length) cell.textContent='Both exact';
+      if(!cell.children.length) cell.textContent='Both '+exact;
     }else{
       for(const e of run.errors.filter(e=>e.path===c.path)) add(panel,'p',describe(e));
     }
   }
   add(panel,'p','✓ matches the verified answer. × means an extra or missing claim.'+
+    (unscored.length?' A role that is not claimed has no score.':'')+
     (several?' Changes are relative to '+reference.label+'.':''),'note');
-  const partner=cases.find(p=>p.group===c.group&&p.form===(mentions?c.group:'direct'));
+  if(registered) pairTable(panel,c);
+  const partner=!registered&&cases.find(p=>p.group===c.group&&p.form===(mentions?c.group:'direct'));
   if(partner&&partner!==c&&(mentions||['alias','wrapper','mixed','removed'].includes(c.form))){
     const passed=runs.filter(r=>!r.failed.has(c.path)&&!r.failed.has(partner.path));
     add(panel,'p',passed.length+' of '+runs.length+' runs passed this pair. Both files must be exact.');
@@ -461,18 +584,56 @@ function show(c){
   inspect.onclick=()=>{view('inspect');$('list').querySelector('[aria-current=true]').focus()};
   const evidence=add(panel,'details','');
   add(evidence,'summary','Verification evidence');
-  add(evidence,'p',c.uses.length?'inspect_source resolved '+names(c.uses)+' and checked the standard library digest of abc.':
+  if(registered) add(evidence,'p',data.verifier+' derived every role from the source bytes without running them. '+answer(c));
+  else add(evidence,'p',c.uses.length?'inspect_source resolved '+names(c.uses)+' and checked the standard library digest of abc.':
     'inspect_source found no supported hash invocation in this restricted Python fixture.');
   if(mentions) add(evidence,'p','inspect_roles verified the comment naming '+names(c.mentions)+'.');
   add(evidence,'p','The digest below identifies the file bytes. It is separate from any algorithm the file calls.');
   add(evidence,'small','Source SHA-256 · '+c.sha256);
 }
+function listing(parent,source){
+  const code=add(parent,'pre','');
+  for(const line of source.trimEnd().split('\n')) add(code,'div',line,line.startsWith('#')?'comment':'');
+}
+// Every pair that holds this file, its other files and each run's result per role.
+function pairTable(panel,c){
+  const mine=data.pairs.map((pair,index)=>({pair,index})).filter(p=>p.pair.paths.includes(c.path));
+  if(!mine.length) return;
+  const table=add(add(panel,'div','','claims pairs'),'table','');
+  const body=headings(table,['Pair',...(several?['Run']:[]),...suiteRoles.map(human)]);
+  table.createCaption().textContent='This file belongs to '+mine.length+(mine.length===1?' pair.':' pairs.');
+  for(const {pair,index} of mine){
+    for(const run of runs){
+      const row=add(body,'tr','');
+      if(run===runs[0]){
+        const head=add(row,'th',human(pair.name));
+        head.scope='rowgroup';head.rowSpan=runs.length;
+        for(const path of pair.paths.filter(path=>path!==c.path)){
+          const partner=byPath.get(path);
+          const link=add(add(head,'div','with '),'a',title(partner)+(folder(path)?' · '+path:''));
+          link.href='#'+path;
+          link.onclick=event=>{event.preventDefault();selectCase(partner,true)};
+        }
+      }
+      if(several) add(row,'th',run.label).scope='row';
+      const correct=run.metrics.pairs[index].correct;
+      for(const role of suiteRoles){
+        if(!(role in correct)) add(row,'td','Not claimed by this run','unclaimed');
+        else add(row,'td',correct[role]?'✓ Right':'× Wrong',correct[role]?'good':'bad');
+      }
+    }
+  }
+  add(panel,'p','A pair is right for a role when every file in it matches the verified answer for that role. Select a partner file to inspect it.','note');
+}
 function describe(e){
+  if(registered) return (e.error==='extra'?'Extra ':'Missing ')+names([e.algorithm])+' in '+e.role;
   return (e.error==='extra'?'Extra ':'Missing ')+names([e.algorithm])+(e.role==='uses'?' usage':' mention');
 }
+// A file is exact only for the roles a run claims.
+const exact=unscored.length?'exact for '+series(roles):'exact';
 function status(c){
-  if(!several) return c.correct?'Exact':'Error';
-  return c.correct+'/'+runs.length+' exact'+(c.differs?' · Disagree':'');
+  if(!several) return c.correct?human(exact):'Error';
+  return c.correct+'/'+runs.length+' '+exact+(c.differs?' · Disagree':'');
 }
 function tone(c){return c.correct===runs.length?'good':c.correct?'persistent':'bad'}
 function theme(name){
@@ -511,7 +672,7 @@ function draw(){
   $('list').replaceChildren();
   for(const c of visible){
     const button=add($('list'),'button',title(c));
-    add(button,'small',(mentions?'':names([c.group])+' · ')+status(c),tone(c));
+    add(button,'small',(mentions?'':names([c.group])+' · ')+(registered&&folder(c.path)?file(c.path)+' · ':'')+status(c),tone(c));
     button.setAttribute('aria-current',String(c===chosen));
     button.onclick=()=>selectCase(c);
     if(c===chosen&&focused) button.focus({preventScroll:true});

@@ -1,19 +1,27 @@
 """Build a portable, offline case explorer from revalidated submissions."""
 
 import json
+import re
 from importlib.resources import files
 
 from . import ROLES, suites
 from .compare import errors, evaluate_runs, records
+from .verify import VECTORS
+
+
+def display(algorithm):
+    """Name a vocabulary id for readers, such as SHA-256 for sha256."""
+    family, _, size = algorithm.partition("_")
+    if re.fullmatch(r"sha\d+", family) and family != "sha3":
+        return "SHA-" + family[3:] + ("/" + size if size else "")
+    return algorithm.upper().replace("_", "-")
 
 
 def report_runs(root, runs, output, reference=None, *, purpose=None):
     manifest, result = evaluate_runs(root, runs, reference)
-    if suites.load(manifest["suite"]):
-        raise ValueError(
-            f"the HTML explorer does not show {manifest['suite']} yet. Omit -o for JSON"
-        )
-    roles = manifest["suite"] == ROLES
+    suite = manifest["suite"]
+    package = suites.load(suite)
+    nested = package or suite == ROLES
     # Store each run's errors once. The viewer can pivot to any reference
     # without embedding every pairwise comparison or rerunning a scanner.
     summaries = []
@@ -29,25 +37,48 @@ def report_runs(root, runs, output, reference=None, *, purpose=None):
 
     cases = []
     for path, case in manifest["cases"].items():
+        shown = case
+        if package:
+            # A role is data here. Keep the answers apart from the fixed keys.
+            shown = {key: case[key] for key in ("sha256", "group", "form")}
+            shown["verified"] = {role: case[role] for role in package.ROLES}
         cases.append(
             {
-                **case,
+                **shown,
                 "path": path,
                 "source": (root / "sources" / path).read_text(),
                 "claims": [
-                    (submission["files"] if roles else submission)[path]
+                    (submission["files"] if nested else submission)[path]
                     for submission in runs.values()
                 ],
             }
         )
     data = {
-        "suite": manifest["suite"],
+        "suite": suite,
         "seed": manifest["seed"],
         "cases": cases,
         "reference": result["reference"],
         "purpose": purpose,
         "runs": summaries,
+        "names": {
+            name: display(name) for name in (package.VOCABULARY if package else VECTORS)
+        },
     }
+    if package:
+        verifier = suites.part(suite, "verify")
+        # Every run scores the same roles. The comparison refuses anything else.
+        scored = result["runs"][0]["metrics"]
+        data.update(
+            {
+                "title": package.TITLE,
+                "question": package.QUESTION,
+                "roles": list(package.ROLES),
+                "scored_roles": scored["scored_roles"],
+                "unscored_roles": scored["unscored_roles"],
+                "pairs": verifier.pairs(manifest["cases"]),
+                "verifier": f"{verifier.__name__}.inspect",
+            }
+        )
     # Keep even user-supplied labels inert inside the script element.
     payload = json.dumps(data, ensure_ascii=True).replace("<", "\\u003c")
     template = files("cbom_bench").joinpath("explorer.html").read_text(encoding="utf-8")
@@ -57,9 +88,7 @@ def report_runs(root, runs, output, reference=None, *, purpose=None):
 
 
 def report(root, claims, output, label, before=None, previous=None, *, purpose=None):
-    """Write the explorer where it exists. A later suite has JSON results only."""
-    if isinstance(claims, dict) and suites.load(claims.get("suite")):
-        return
+    """Write the explorer for one run, or for a run and the one before it."""
     runs = {}
     if before is not None:
         runs[previous or "Before"] = before
