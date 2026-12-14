@@ -10,6 +10,7 @@ from .baseline import keywords
 from .compare import compare_runs, legacy_result
 from .evidence import evidence
 from .generate import generate
+from .observe import WORKLOAD, observe
 from .report import report, report_runs
 from .score import score
 from .verify import verify
@@ -173,6 +174,11 @@ def main():
             cmd.add_argument(
                 "--evidence", action="store_true", help="emit private truth records"
             )
+            cmd.add_argument(
+                "--execute",
+                action="store_true",
+                help="also run each verified file once and require the observed calls to match",
+            )
         if action == "score":
             cmd.add_argument("predictions", type=Path, help="scanner claims JSON file")
     args = parser.parse_args()
@@ -232,7 +238,14 @@ def main():
             result.update({"sealed": True} if args.sealed else {"seed": seed})
         elif args.action == "verify":
             if args.evidence:
-                result = evidence(args.path)
+                result = evidence(args.path, execute=args.execute)
+            elif args.execute:
+                observed = observe(args.path)
+                result = {
+                    "verified": len(observed),
+                    "executed": sum(ran is not None for ran in observed.values()),
+                    "workload": WORKLOAD,
+                }
             else:
                 result = {"verified": len(verify(args.path))}
         elif args.action == "keywords":

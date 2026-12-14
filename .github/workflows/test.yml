@@ -25,7 +25,12 @@ jobs:
           python -m cbom_bench score runs/roles runs/roles.json
           python -m cbom_bench verify runs/roles --evidence > runs/evidence.json
           python -m cbom_bench generate runs/semantics --suite python-hash-semantics-v1
-          python -m cbom_bench verify runs/semantics
+          python -m cbom_bench verify runs/semantics --execute
+          python -m cbom_bench generate runs/crossfile --suite python-hash-crossfile-v1
+          python -m cbom_bench verify runs/crossfile --execute
+          python -m cbom_bench run runs/crossfile --adapter cbom_bench.baseline -o runs/crossfile-keywords
+          python -m cbom_bench generate runs/libraries --suite python-hash-libraries-v1 --sealed
+          python -m cbom_bench verify runs/libraries --evidence --execute > runs/libraries-evidence.json
           python -m cbom_bench run runs/semantics --adapter cbom_bench.baseline -o runs/semantics-keywords
           python -m cbom_bench run runs/demo --adapter scanners.keywords_code_only -o runs/code-only
           python -m cbom_bench compare runs/demo --run Keywords=runs/claims.json --run "Code only=runs/code-only/claims.json" -o runs/versions.html
