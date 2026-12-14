@@ -1,8 +1,10 @@
 """File-level usage claims. Require explicit results even for silent files."""
 
 from . import ROLES, USAGE
-from .baseline import keywords as keywords  # Preserve the original Python API.
-from .verify import VECTORS, require, verify_suite
+from .baseline import keywords  # Preserve the original Python API.
+from .verify import VECTORS, require, verified_manifest
+
+__all__ = ["keywords", "measure", "ratio", "score", "score_verified"]
 
 
 def ratio(x, n):
@@ -10,7 +12,12 @@ def ratio(x, n):
 
 
 def score(root, predictions):
-    suite, cases = verify_suite(root)
+    return score_verified(verified_manifest(root), predictions)
+
+
+def score_verified(manifest, predictions):
+    """Score one submission using the same verified snapshot as every other run."""
+    suite, cases = manifest["suite"], manifest["cases"]
     if suite == ROLES:
         require(
             isinstance(predictions, dict)

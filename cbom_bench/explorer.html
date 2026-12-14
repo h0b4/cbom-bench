@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Case explorer · CBOM Bench</title>
+<style>
+*{box-sizing:border-box}
+:root{
+ color-scheme:dark;
+ --bg:#050505;--panel:#141414;--raised:#222;--line:#333;--edge:#606060;
+ --ink:#fafafa;--muted:#b5b5b5;--selection:#303030;--text:#d8d8d8;
+ --green:#68e3a0;--amber:#ffc266;--red:#ff8585;--error-bg:#321c1c;
+ --mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+}
+body[data-theme=light]{
+ color-scheme:light;
+ --bg:#fff;--panel:#f8f8f8;--raised:#eee;--line:#d6d6d6;--edge:#929292;
+ --ink:#101010;--muted:#555;--selection:#e3e3e3;--text:#303030;
+ --green:#08663a;--amber:#854600;--red:#ab2424;--error-bg:#ffeded;
+}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--mono);font-variant-numeric:tabular-nums}
+main,nav{width:min(1240px,94%);margin:auto}
+nav,.row,#switch{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+nav,.row{justify-content:space-between}
+nav{border-bottom:1px solid var(--edge);padding-top:6px}
+.brand{font-weight:bold;font-size:17px;letter-spacing:.02em;display:flex;align-items:center;gap:10px}
+.brand::before{content:">_";color:var(--ink);font-size:21px;letter-spacing:-.08em}
+button,input,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--edge);border-radius:0;min-width:0;padding:8px 10px}
+button,summary{cursor:pointer}button:hover{background:var(--raised)}
+a,summary{color:var(--ink);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#switch{gap:0;margin-left:auto}
+#theme{display:flex;margin-left:16px;border:1px solid var(--edge)}
+#theme button{border:0;font-size:12px;font-weight:600;padding:6px 11px}
+#theme button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#theme button:focus-visible{outline-offset:2px;z-index:1}
+#switch button{color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;padding:14px 18px 12px;font-weight:600}
+#switch button:hover{color:var(--ink)}
+#switch [aria-pressed=true]{color:var(--ink);background:var(--selection);border-color:var(--ink)}
+header{padding:23px 0 17px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(24px,3vw,36px);line-height:1.25;letter-spacing:-.045em;margin:6px 0;overflow-wrap:anywhere}
+h2{font-size:16px;line-height:1.35}
+small,footer,#subtitle{color:var(--muted)}
+small{font-size:12px}
+#suite,#detail strong{font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+#purpose,#subtitle,.hint,#guide p,#scenarioHelp,#detail p{
+ font:15px/1.5 system-ui,sans-serif;overflow-wrap:anywhere
+}
+#purpose{color:var(--text);max-width:93ch}
+#subtitle{margin-top:9px;font-weight:600;color:var(--ink)}
+#guide{margin:0 0 16px;padding:0;border:none}
+summary{text-decoration:underline;text-underline-offset:4px}
+#guide[open]{border-left:2px solid var(--edge);padding:4px 15px 12px}
+#guide p{max-width:95ch;color:var(--text);margin:6px 0}
+#guide strong{color:var(--ink)}
+.hint,#scenarioHelp,caption{color:var(--muted);font-size:13px;text-align:left}
+#drill{display:flex;gap:6px 16px;flex-wrap:wrap;align-items:center;padding-top:10px}
+#drill button{color:var(--text);font-size:13px;padding:2px 0;border:0;text-decoration:underline;text-underline-offset:4px}
+#drill button:hover{color:var(--ink)}
+#scenarioHelp{padding:10px 15px;border-top:1px solid var(--line)}
+#viewHelp{color:var(--muted);font-size:12px;margin-bottom:12px}
+#detail caption{padding:0 0 6px}
+#detail details p{font-size:14px}
+#detail .inspectLink{display:block;margin-top:14px}
+[data-view=inspect] #detail .inspectLink,[data-view=inspect] #results,[data-view=inspect] #drill,
+[data-view=inspect] #purpose,[data-view=inspect] #subtitle,[data-view=brief] #layout{display:none}
+#matrix,aside,article,#results{background:var(--panel);border:1px solid var(--line);min-width:0}
+#matrix,#layout{margin-top:14px}
+#matrix .row,aside .row,#results .row{padding:11px 15px;border-bottom:1px solid var(--line)}
+.scroll{overflow-x:auto}
+.scroll table{table-layout:auto;white-space:nowrap;font-size:13px}
+.scroll th,.scroll td{text-align:right;padding:10px 12px}
+.scroll tr>*:first-child{text-align:left;position:sticky;left:0;background:var(--panel);z-index:1;border-right:1px solid var(--line);white-space:normal;min-width:135px;max-width:240px}
+.scroll td,.scroll tbody th{color:var(--ink);font-weight:600}
+.scroll tr:last-child td,.scroll tbody tr:last-child th{border-bottom:0}
+.scroll tr.reference>*{background:var(--raised)}
+.reference th small{font-weight:400;display:block;text-transform:uppercase;font-size:10px;letter-spacing:.08em}
+#controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+#controls[hidden]{display:none}
+#controls select{margin:0;width:auto;max-width:100%}
+#controls small{max-width:60ch}
+#scores button,#grid button{background:none;border:1px solid transparent;padding:3px 6px}
+#scores button{text-decoration:underline;text-underline-offset:4px;font-weight:600;min-width:32px}
+#scores button:hover,#grid button:hover{background:var(--selection)}
+#grid button{text-align:left;min-width:72px}
+#grid th:not(:first-child){max-width:130px;white-space:normal}
+#grid td,#grid th{padding:7px 10px}
+#grid th:not(:first-child),#grid td{text-align:center}
+.blocks{display:flex;gap:3px;margin:0 0 4px}
+.blocks i{flex:1;height:7px;background:var(--green)}
+.blocks i.miss{background:repeating-linear-gradient(125deg,var(--red) 0 3px,var(--error-bg) 3px 5px)}
+.scroll small{overflow-wrap:anywhere}
+#scores td small{display:block;font-weight:400}
+#scores td.good{color:var(--green)}
+#scores td.bad{color:var(--red)}
+.scroll th{font-size:12px}
+.scroll table{font-variant-numeric:tabular-nums}
+#matrix td button{line-height:1.1}
+#layout .row{overflow-wrap:anywhere}
+.claims{overflow-x:auto}
+.claims table{min-width:320px}
+.claims table:has(tr>:nth-child(4)){min-width:440px}
+#compareLabel{overflow-wrap:anywhere}
+#detail tr.verified{background:var(--raised)}
+#detail tr.verified th{color:var(--ink)}
+#detail .note{color:var(--muted);font-size:13px}
+#layout{display:grid;grid-template-columns:310px minmax(0,1fr);gap:14px;align-items:start}
+input::placeholder{color:var(--muted);opacity:1}
+aside input,aside select{display:block;width:calc(100% - 24px);margin:10px 12px;font-size:13px}
+#list{overflow:auto;max-height:420px;border-top:1px solid var(--line);scrollbar-color:var(--edge) var(--panel)}
+#list button{display:block;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);padding:10px 14px}
+#list button[aria-current=true]{background:var(--selection);box-shadow:inset 3px 0 var(--ink)}
+#list button:focus-visible{outline-offset:-2px}
+#list small{display:block;margin-top:3px}
+.good{color:var(--green)}.bad{color:var(--red)}.persistent{color:var(--amber)}
+#detail{padding:18px 22px}
+#detail strong::before{content:"["}#detail strong::after{content:"]"}
+#detail h2{font-size:21px;margin:9px 0 4px}
+#detail p{margin:7px 0;color:var(--text)}
+#detail p.why{color:var(--ink)}
+pre{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-left:3px solid var(--ink);padding:14px;overflow:auto;font:14px/1.8 var(--mono);counter-reset:line}
+pre div:before{counter-increment:line;content:counter(line);display:inline-block;width:2.5em;color:var(--muted);user-select:none}
+.comment{color:var(--muted);font-style:italic}
+table{width:100%;border-collapse:collapse;text-align:left;table-layout:fixed}
+td,th{padding:9px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+th{font-weight:500;color:var(--muted)}
+td.bad{background:var(--error-bg)}
+details{margin-top:18px;padding:11px 0 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+footer{padding:16px 0 26px;font-size:12px}
+[data-view=inspect] header{padding:12px 0}
+[data-view=inspect] h1{font-size:23px}
+[data-view=inspect] #matrix{display:none}
+[data-view=inspect] #list button{padding:7px 12px}
+[data-view=inspect] #list{max-height:520px}
+[data-view=brief] #guide,[data-view=brief] #scenarioHelp,[data-view=brief] #scope{display:none}
+[data-view=brief] #scores td small{display:none}
+[data-view=brief] #scores td,[data-view=brief] #grid td{padding-top:4px;padding-bottom:4px}
+@media(max-width:960px){
+ #layout{grid-template-columns:260px minmax(0,1fr)}
+}
+@media(max-width:800px){
+ #layout{grid-template-columns:1fr}#list{max-height:172px}
+ .scroll tr>*:first-child{min-width:115px;width:115px;max-width:115px}
+ .scroll table{font-size:12px}
+ #switch button{padding:11px 10px}#detail{padding:14px;scroll-margin:10px}
+ td,th{font-size:13px;padding:8px 4px}
+}
+@media(max-width:600px){
+ nav{padding-top:12px;gap:5px}#theme{margin-left:auto}#switch{order:1;width:100%}#switch button{flex:1;font-size:13px}
+ header{padding:16px 0}#suite{font-size:11px}#subtitle{font-size:13px}
+ #controls{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
+ #controls small{grid-column:1/-1}
+ #controls select{width:100%}
+ #detail h2{font-size:18px}aside .row,#matrix .row{gap:3px}
+}
+@media print{
+ :root{color-scheme:light;--ink:#111;--panel:white;--bg:white;--line:#aaa}
+ #switch,#theme,aside,#controls,#viewHelp,#guide{display:none}
+ #layout{display:block}
+ [data-view=brief] #layout{display:none}
+ .scroll table{table-layout:fixed;white-space:normal;font-size:10px}
+ .scroll tr>*:first-child,.scroll #grid button{min-width:0;width:auto;position:static}
+ .scroll td,.scroll th,#grid td,#grid th{padding:3px}
+ body[data-view] *{color:#111!important;background:white!important}
+}
+</style>
+<nav><div class="brand">CBOM Bench</div>
+<div id="switch" role="group" aria-label="Report view"><button value="overview">Overview</button><button value="inspect">Inspector</button><button value="brief">Brief</button></div>
+<div id="theme" role="group" aria-label="Color theme"><button value="dark">Dark</button><button value="light">Light</button></div></nav>
+<main><header><div id="suite"></div><h1 id="title"></h1>
+<p id="purpose"></p><p id="subtitle"></p></header>
+<p id="viewHelp"></p>
+<details id="guide">
+<summary>How to read this benchmark</summary>
+<div id="definitions"></div>
+</details>
+<div id="controls" hidden>
+<label for="reference">Reference run</label><select id="reference"></select>
+<small>Only New, Fixed and Persistent change with the reference.</small>
+</div>
+<section id="results">
+<div class="row"><h2>Run scores</h2><small id="compareLabel"></small></div>
+<div class="scroll"><table id="scores" aria-label="Scores and changes by run"></table></div>
+</section>
+<div id="drill"><p id="scope" class="hint"></p></div>
+<section id="matrix"><div class="row"><h2 id="matrixTitle"></h2><small id="legend"></small></div>
+<div class="scroll"><table id="grid" aria-label="Exact files by run and scenario"></table></div>
+<p id="scenarioHelp">Green means exact. Stripes mark errors. Select a scenario to inspect all runs on its three files.</p></section>
+<div id="layout"><aside>
+<div class="row"><h2>Cases</h2><small id="count" aria-live="polite"></small></div>
+<input id="search" type="search" aria-label="Search cases" placeholder="Algorithm, case or file…">
+<select id="filter" aria-label="Filter cases"></select>
+<div id="list"></div></aside>
+<article id="detail" aria-label="Selected case"></article></div>
+<footer>Private evaluation · The verifier reads Python source without running it. These results apply only to the generated examples.</footer></main>
+<script>
+const data=__DATA__;
+const $=id=>document.getElementById(id);
+function add(parent,tag,text,style){
+  const el=document.createElement(tag);
+  el.textContent=text;
+  if(style) el.className=style;
+  parent.append(el);
+  return el;
+}
+const {runs,cases}=data;
+const several=runs.length>1;
+const mentions=Boolean(runs[0].metrics.mentions);
+const roles=mentions?['uses','mentions']:['uses'];
+const percent=n=>n==null?'No claims':(100*n).toFixed(1).replace(/\.0$/,'')+'%';
+const names=values=>values.map(x=>x.toUpperCase().replace('SHA','SHA-')).join(', ')||'None';
+const labels={mixed:'Call + misleading comment',string:'String literal',comment:'Comment only',
+ unused:'Unused import',removed:'Removed call',alias:'Aliased import',wrapper:'Local wrapper',direct:'Direct call'};
+const notes={mixed:'A real call sits next to a comment naming another algorithm. Only the call counts.',
+  unused:'An import binds a name. This file never calls it.',
+  comment:'The entire example is commented out. There is no hash call.',
+  string:'The algorithm name is text inside a string. There is no hash call.',
+  removed:'The hash call was removed. Importing the module alone does not count.',
+  alias:'The imported function is called under a local name. The algorithm stays the same.',
+  wrapper:'The module calls a local function that calls the hash algorithm.',
+  direct:'The assignment calls the hash function directly.'};
+function title(c){return labels[c.form]||names([c.group])+' comment · '+names([c.form])+' call'}
+function groupName(k){return mentions?names([k])+' comment':labels[k]}
+function pairs(m){
+  if(mentions) return m.pairs_correct+' / '+m.pairs.length;
+  return Object.values(m.pairs_correct).reduce((a,b)=>a+b,0)+' / '+(Object.keys(m.pairs_correct).length*m.pairs_per_form);
+}
+const kinds={new:'New',fixed:'Fixed',unchanged:'Persistent'};
+const tones={new:'bad',fixed:'good',unchanged:'persistent'};
+const groups=new Map();
+for(const c of cases){
+  const group=mentions?c.group:c.form;
+  if(!groups.has(group)) groups.set(group,[]);
+  groups.get(group).push(c);
+}
+const errorKey=e=>JSON.stringify([e.path,e.role,e.algorithm,e.error]);
+for(const [index,run] of runs.entries()){
+  run.index=index;
+  run.byDecision=new Map(run.errors.map(e=>[errorKey(e),e]));
+  run.failed=new Set(run.errors.map(e=>e.path));
+  $('reference').add(new Option(run.label,index));
+}
+let reference=runs.find(r=>r.label===data.reference);
+$('reference').value=reference.index;
+$('controls').hidden=!several;
+for(const c of cases){
+  c.correct=runs.filter(run=>!run.failed.has(c.path)).length;
+  c.differs=roles.some(role=>new Set(c.claims.map(row=>names([...row[role]].sort()))).size>1);
+}
+const sortedGroups=[...groups].sort((a,b)=>{
+  const total=items=>items.reduce((sum,c)=>sum+c.correct,0);
+  return total(a[1])-total(b[1])||a[0].localeCompare(b[0]);
+});
+cases.sort((a,b)=>Number(b.differs)-Number(a.differs)||a.correct-b.correct||
+  a.form.localeCompare(b.form)||a.group.localeCompare(b.group));
+
+$('suite').textContent=data.suite+' / seed '+data.seed+' / '+cases.length+' Python files';
+const suiteName=mentions?'Hash calls and comment mentions':'Hash usage';
+$('title').textContent=several?suiteName+' · '+runs.length+' runs':runs[0].label;
+document.title=$('title').textContent+' · CBOM Bench';
+const question=mentions?'When the call changes but the comment stays the same, can a tool identify both roles?':
+ 'Can a tool find SHA-2 calls and ignore names in text and unused imports?';
+$('purpose').textContent=data.purpose||question;
+const different=cases.filter(c=>c.differs).length;
+const allRight=cases.filter(c=>c.correct===runs.length).length;
+const allWrong=cases.filter(c=>!c.correct).length;
+function findings(){
+  const metrics=runs.map(r=>r.metrics.usage||r.metrics);
+  const u=metrics[0];
+  if(!several){
+    const m=runs[0].metrics;
+    const roleInfo=mentions?' '+m.mentions.tp+' of '+(m.mentions.tp+m.mentions.fn)+' comment mentions found. '+m.mentions.fp+' false mention claims.':'';
+    return u.tp+' of '+(u.tp+u.fn)+' calls found. '+u.fp+' false usage claims.'+roleInfo+' '+allRight+' of '+cases.length+' files exactly right.';
+  }
+  const counts=metrics.map(r=>r.fp);
+  const found=metrics.map(r=>r.tp);
+  function foundRange(values,total,what){
+    const min=Math.min(...values), max=Math.max(...values);
+    if(min===max) return 'Every run found '+(min===total?'all '+total:min+' of '+total)+' '+what+'. ';
+    return 'Runs found between '+min+' and '+max+' of '+total+' '+what+'. ';
+  }
+  const recall=foundRange(found,u.tp+u.fn,'calls');
+  const alarms=Math.min(...counts)===Math.max(...counts)?'Each run made '+u.fp+' false usage claims. ':
+    'False usage claims ranged from '+Math.min(...counts)+' to '+Math.max(...counts)+'. ';
+  const rolesSummary=mentions?foundRange(runs.map(r=>r.metrics.mentions.tp),cases.length,'comment mentions'):'';
+  return recall+rolesSummary+alarms;
+}
+$('subtitle').textContent=findings();
+const guide=$('definitions');
+function explain(heading,description){
+  const line=add(guide,'p','');
+  add(line,'strong',heading+' ');line.append(description);
+}
+explain('What counts?', 'Each file gets one decision per algorithm (SHA-256, SHA-384 and SHA-512) for each scored role. '
+  +(mentions?'Usage means a call. Mention means a name in the comment. One algorithm may have both roles.':
+  'Only a call counts as usage. An import, a string or a comment alone should yield no usage claim.'));
+explain('What is verified?', 'The verifier resolves calls in the source and checks known digests. It never runs the files. '
+  +'The seed controls which names appear in this version of the examples. These results describe only this small Python suite.');
+if(several){
+  explain('What is a run?', 'A run is one complete set of claims. Compare tools, releases or configurations on the same verified inputs. Choose a previous release as the reference to check for regressions.');
+  explain('What changed?', 'Compare each row with the reference. New means the row introduced an error. Fixed means it cleared a reference error. Persistent means both made the same error. One file can contain several errors.');
+  explain('What is a disagreement?', 'At least two runs reported different claims for a file. Runs can disagree even if every run made an error. Agreement alone cannot establish correctness.');
+}
+explain('How do I read the scores?', 'Precision is the share of reported claims that were correct. Recall is the share of verified positives found. Read them together because returning fewer results can reduce false alarms and miss calls. No claims means precision is undefined.');
+explain('What is an exact file?', 'All scored roles and algorithms match the verified answer with no extra or missing claims. False alarms count extra usage claims.');
+explain('What is a pair?',mentions?
+  'A starting file calls the algorithm in its comment. A second file changes only the call. Both roles must be correct in both files. Three starting calls with two replacements each give six pairs.':
+  'Each direct call has four variations. An alias, a wrapper and a misleading comment should preserve the usage. Removing the call should clear it. Both files must be exactly right. The 12 pairs exclude strings, unused imports and comment-only files.');
+explain('How do I reproduce this test?', 'Generate '+data.suite+' with seed '+data.seed+' at the same benchmark revision. Verify it and scan only the sources. Keep the scanner versions and settings with the results.');
+$('matrixTitle').textContent=mentions?'Exact files by fixed comment':'Exact files by scenario';
+$('legend').textContent='Each segment represents one file';
+$('scope').textContent=several?'Select a change count to inspect errors by file, algorithm and role.':
+  'Precision measures the accuracy of reported claims. Recall measures how many verified positives were found.';
+if(several){
+  for(const [key,count,label] of [['disagree',different,'Runs disagree'],['shared',allWrong,'Every run has errors']]){
+    if(count) add($('drill'),'button',label+' on '+count+(count===1?' file':' files')).onclick=()=>narrow(key);
+  }
+}
+function narrow(key){
+  $('filter').value=key;
+  $('search').value='';
+  view('inspect');
+  draw();
+  $('list').querySelector('[aria-current=true]')?.focus();
+}
+function headings(table,fields){
+  table.replaceChildren();
+  const head=add(add(table,'thead',''),'tr','');
+  for(const label of fields) add(head,'th',label).scope='col';
+  return add(table,'tbody','');
+}
+function runRow(body,run){
+  const row=add(body,'tr','',several&&run===reference?'reference':'');
+  const label=add(row,'th',run.label);
+  label.scope='row';
+  if(several&&run===reference) add(label,'small','Reference');
+  return row;
+}
+function renderScores(){
+  const fields=['Run','Usage precision','Usage recall'];
+  if(mentions) fields.push('Mention precision','Mention recall');
+  fields.push('Exact files','False alarms','Pairs');
+  if(several) fields.push(...Object.values(kinds));
+  const scores=headings($('scores'),fields);
+  const matrix=headings($('grid'),['Run',...sortedGroups.map(([k])=>k==='mixed'?'Call + decoy':groupName(k))]);
+  $('compareLabel').textContent=several?'Changes relative to '+reference.label:'Verified source is the answer key';
+  for(const run of runs){
+    const row=runRow(scores,run);
+    const m=run.metrics, u=m.usage||m;
+    for(const r of mentions?[u,m.mentions]:[u]){
+      const precision=add(row,'td',percent(r.precision));
+      const recall=add(row,'td',percent(r.recall));
+      add(precision,'small',r.tp+' / '+(r.tp+r.fp)+' reported');
+      add(recall,'small',r.tp+' / '+(r.tp+r.fn)+' verified');
+    }
+    add(row,'td',m.exact_files+' / '+cases.length);
+    add(row,'td',u.fp,u.fp?'bad':'good');
+    add(row,'td',pairs(m));
+    if(several) for(const key in kinds){
+      const cell=add(row,'td','');
+      if(run===reference){cell.textContent='—';continue}
+      const count=run.changes[key].length;
+      if(!count){cell.textContent='0';continue}
+      const button=add(cell,'button',count,tones[key]);
+      button.setAttribute('aria-label',run.label+' · '+count+' '+kinds[key]+' errors');
+      button.onclick=()=>narrow(key+'-'+run.index);
+    }
+    const groupRow=runRow(matrix,run);
+    for(const [k,items] of sortedGroups){
+      const button=add(add(groupRow,'td',''),'button','');
+      const bar=add(button,'span','','blocks');
+      for(const c of items) add(bar,'i','',run.failed.has(c.path)?'miss':'');
+      const count=items.filter(c=>!run.failed.has(c.path)).length;
+      add(button,'span',count+' / '+items.length,count===items.length?'good':'bad');
+      button.setAttribute('aria-label',run.label+' · '+groupName(k)+' · '+count+' exact');
+      button.onclick=()=>narrow('group-'+k);
+    }
+  }
+}
+const filters=new Map();
+function filter(key,label,items){
+  filters.set(key,new Set(items.map(c=>c.path)));
+  $('filter').add(new Option(label,key));
+}
+function updateReference(){
+  reference=runs[Number($('reference').value)];
+  const current=$('filter').value;
+  $('filter').replaceChildren();
+  filters.clear();
+  filter('all','All cases',cases);
+  if(several) filter('disagree','Runs disagree',cases.filter(c=>c.differs));
+  filter('wrong',several?'Any run with errors':'Cases with errors',cases.filter(c=>c.correct<runs.length));
+  if(several) filter('shared','Every run has errors',cases.filter(c=>!c.correct));
+  filter('right',several?'All runs exact':'Exact matches',cases.filter(c=>c.correct===runs.length));
+  for(const [k,items] of sortedGroups) filter('group-'+k,groupName(k),items);
+  for(const run of runs){
+    if(!several) break;
+    filter('run-'+run.index,run.label+' · Errors',run.errors);
+    if(run===reference){run.changes=null;continue}
+    const diff={fixed:[],new:[],unchanged:[]};
+    for(const [key,error] of reference.byDecision){
+      diff[run.byDecision.has(key)?'unchanged':'fixed'].push(error);
+    }
+    for(const [key,error] of run.byDecision){
+      if(!reference.byDecision.has(key)) diff.new.push(error);
+    }
+    run.changes=diff;
+    for(const key in kinds) filter(key+'-'+run.index,run.label+' · '+kinds[key],diff[key]);
+  }
+  $('filter').value=filters.has(current)?current:'all';
+  renderScores();
+  draw();
+}
+$('reference').onchange=updateReference;
+function show(c){
+  const panel=$('detail');panel.replaceChildren();
+  if(!c){add(panel,'h2','No matching cases');add(panel,'p','Clear the search or choose another filter.');return}
+  const top=add(panel,'div','','row');
+  add(top,'strong',status(c),tone(c));
+  add(top,'small',c.path);
+  add(panel,'h2',title(c)+(mentions?'':' · '+names([c.group])));
+  add(panel,'p',notes[c.form]||'The call uses '+names(c.uses)+'. The comment mentions '+names(c.mentions)+'.','why');
+  const code=add(panel,'pre','');
+  for(const line of c.source.trimEnd().split('\n')) add(code,'div',line,line.startsWith('#')?'comment':'');
+  const table=add(add(panel,'div','','claims'),'table','');
+  const body=headings(table,['Run','Usage',...(mentions?['Mention']:[]),...(several?['Changes']:[])]);
+  const answer=add(body,'tr','','verified');
+  add(answer,'th','Verified').scope='row';
+  for(const role of roles) add(answer,'td',names(c[role]));
+  if(several) add(answer,'td','Answer key');
+  for(const run of runs){
+    const row=runRow(body,run);
+    const claims=c.claims[run.index];
+    for(const role of roles){
+      const correct=!run.errors.some(e=>e.path===c.path&&e.role===role);
+      add(row,'td',(correct?'✓ ':'× ')+names(claims[role]),correct?'good':'bad');
+    }
+    if(several){
+      const cell=add(row,'td','');
+      if(run===reference){cell.textContent='—';continue}
+      for(const key in kinds){
+        for(const e of run.changes[key].filter(e=>e.path===c.path)){
+          add(cell,'div',kinds[key]+' · '+describe(e),tones[key]);
+        }
+      }
+      if(!cell.children.length) cell.textContent='Both exact';
+    }else{
+      for(const e of run.errors.filter(e=>e.path===c.path)) add(panel,'p',describe(e));
+    }
+  }
+  add(panel,'p','✓ matches the verified answer. × means an extra or missing claim.'+
+    (several?' Changes are relative to '+reference.label+'.':''),'note');
+  const partner=cases.find(p=>p.group===c.group&&p.form===(mentions?c.group:'direct'));
+  if(partner&&partner!==c&&(mentions||['alias','wrapper','mixed','removed'].includes(c.form))){
+    const passed=runs.filter(r=>!r.failed.has(c.path)&&!r.failed.has(partner.path));
+    add(panel,'p',passed.length+' of '+runs.length+' runs passed this pair. Both files must be exact.');
+    const link=add(panel,'a','Inspect starting case →');link.href='#'+partner.path;
+    link.onclick=event=>{event.preventDefault();selectCase(partner,true)};
+  }
+  const inspect=add(panel,'button','Open in Inspector →','inspectLink');
+  inspect.onclick=()=>{view('inspect');$('list').querySelector('[aria-current=true]').focus()};
+  const evidence=add(panel,'details','');
+  add(evidence,'summary','Verification evidence');
+  add(evidence,'p',c.uses.length?'inspect_source resolved '+names(c.uses)+' and checked the standard library digest of abc.':
+    'inspect_source found no supported hash invocation in this restricted Python fixture.');
+  if(mentions) add(evidence,'p','inspect_roles verified the comment naming '+names(c.mentions)+'.');
+  add(evidence,'p','The digest below identifies the file bytes. It is separate from any algorithm the file calls.');
+  add(evidence,'small','Source SHA-256 · '+c.sha256);
+}
+function describe(e){
+  return (e.error==='extra'?'Extra ':'Missing ')+names([e.algorithm])+(e.role==='uses'?' usage':' mention');
+}
+function status(c){
+  if(!several) return c.correct?'Exact':'Error';
+  return c.correct+'/'+runs.length+' exact'+(c.differs?' · Disagree':'');
+}
+function tone(c){return c.correct===runs.length?'good':c.correct?'persistent':'bad'}
+function theme(name){
+  document.body.dataset.theme=name;
+  for(const b of $('theme').children) b.setAttribute('aria-pressed',String(b.value===name));
+}
+for(const b of $('theme').children) b.onclick=()=>theme(b.value);
+theme('dark');
+function view(name){
+  document.body.dataset.view=name;
+  $('viewHelp').textContent={
+    overview:'Overview / Compare scores, then select a scenario to inspect the source and claims.',
+    inspect:'Inspector / Select a file. Use ↑ and ↓ in the case list to step through the results.',
+    brief:'Brief / Print this summary or select a scenario to inspect its files.'
+  }[name];
+  for(const b of $('switch').children) b.setAttribute('aria-pressed',String(b.value===name));
+}
+for(const b of $('switch').children) b.onclick=()=>view(b.value);
+view('overview');
+function selectCase(c,reset=false){
+  history.replaceState({filter:$('filter').value,search:$('search').value},'');
+  if(reset){$('filter').value='all';$('search').value=''}
+  history.pushState({filter:$('filter').value,search:$('search').value},'','#'+c.path);
+  draw();
+  if(matchMedia('(max-width:800px)').matches) $('detail').scrollIntoView();
+}
+function draw(){
+  const q=$('search').value.toLowerCase().replaceAll('sha-','sha'), f=$('filter').value;
+
+  const visible=cases.filter(c=>filters.get(f).has(c.path)&&
+    [title(c),c.path,c.source,c.group,c.form].join(' ').toLowerCase().replaceAll('sha-','sha').includes(q));
+  const chosen=visible.find(c=>c.path===location.hash.slice(1))||visible[0];
+
+  $('count').textContent=visible.length+' of '+data.cases.length;
+  const focused=$('list').contains(document.activeElement);
+  $('list').replaceChildren();
+  for(const c of visible){
+    const button=add($('list'),'button',title(c));
+    add(button,'small',(mentions?'':names([c.group])+' · ')+status(c),tone(c));
+    button.setAttribute('aria-current',String(c===chosen));
+    button.onclick=()=>selectCase(c);
+    if(c===chosen&&focused) button.focus({preventScroll:true});
+  }
+  const active=$('list').querySelector('[aria-current=true]');
+  if(active){
+    const box=active.getBoundingClientRect(),list=$('list').getBoundingClientRect();
+    if(box.top<list.top||box.bottom>list.bottom) $('list').scrollTop+=box.top-list.top;
+  }
+  show(chosen);
+}
+$('list').onkeydown=event=>{
+  if(!['ArrowUp','ArrowDown'].includes(event.key)) return;
+  event.preventDefault();
+  const next=event.key==='ArrowDown'?event.target.nextElementSibling:event.target.previousElementSibling;
+  if(next) next.click();
+};
+$('filter').onchange=$('search').oninput=draw;
+window.onpopstate=event=>{
+  $('filter').value=filters.has(event.state?.filter)?event.state.filter:'all';$('search').value=event.state?.search||'';draw();
+};
+updateReference();
+</script></html>

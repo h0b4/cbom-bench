@@ -16,3 +16,6 @@ cbom-bench = "cbom_bench.__main__:main"
 
 [tool.setuptools]
 packages = ["cbom_bench"]
+
+[tool.setuptools.package-data]
+cbom_bench = ["explorer.html"]
