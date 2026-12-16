@@ -125,7 +125,7 @@ python3 -m cbom_bench run runs/demo --adapter cbom_bench.baseline -o runs/keywor
 
 | File | Content |
 | --- | --- |
-| `attempt.json` | What ran on which bytes: the tool's name, version and settings, the adapter and its claim rule, the benchmark version and commit, a digest of the input inventory, timestamps, the outcome and a digest of every other file. |
+| `attempt.json` | What ran on which bytes: the tool's name, version and settings, the adapter and its claim rule, the benchmark version and commit, a digest of the input inventory, timestamps, the machine (processor, core count, memory, GPUs and its load at the start, never its name), the outcome and a digest of every other file. |
 | `raw/` | The scanner's own output, unmodified. |
 | `claims.json` | Normalized, digest-bound claims. |
 | `score.json` and `report.html` | The score and the offline explorer. |
@@ -162,6 +162,7 @@ sandbox.
 | `scanners.cbomkit` | CBOMkit action scanner |
 | `scanners.cdxgen` | cdxgen `cbom` |
 | `scanners.semgrep` | Semgrep with a local rule directory |
+| `scanners.llm` | A language model through the `claude` or `codex` client |
 
 For example, with a Hoba checkout beside this one and its classifier running
 at `http://localhost:30000`, run
@@ -170,6 +171,19 @@ at `http://localhost:30000`, run
 python3 -m cbom_bench run runs/demo --adapter scanners.hoba \
   --set executable=../hoba-sec/.venv/bin/hoba -o runs/hoba
 ```
+
+Hoba can ask a hosted model in place of its local classifier. The endpoint
+wants a key and Hoba sends none, so the adapter opens a forwarder on this
+machine that adds it. Name the environment variable that holds the key,
+never the key itself, and the price if the record should carry the cost:
+
+```sh
+TYPESAFE_API_KEY=... python3 -m cbom_bench run runs/demo --adapter scanners.hoba \
+  --set executable=../hoba-sec/.venv/bin/hoba --set clef_url=https://api.typesafe.ai \
+  --set model=jev-latest --set key_env=TYPESAFE_API_KEY --set price_per_mtok=0.042 -o runs/hoba-jev
+```
+
+The sources then leave this machine for that endpoint.
 
 The modules under `scanners/` live outside the benchmark package. None is
 needed for the baseline and none is imported by verification or scoring. Run
@@ -575,6 +589,154 @@ It needs only the standard library. The seed changes only filenames.
 The keyword baseline recognises the three SHA-2 names everywhere,
 including comments. Expect precision 0.6, recall 0.6, 13 exact files
 and six passing pairs.
+
+## Application suites
+
+Can a scanner tell what a small application really runs from what it only
+mentions? Three suites ask this of whole projects, not single files.
+
+| Suite | Projects per seed | Libraries | Verifier needs |
+| --- | --- | --- | --- |
+| `python-apps-v1` | 2,400 | hashlib, hmac, PyCA cryptography, PyCryptodome | standard library only |
+| `javascript-apps-v1` | 1,200 | Node `crypto` | Node 18 or later, `CBOM_BENCH_NODE` |
+| `java-apps-v1` | 1,500 | JCA `getInstance` | a JDK 17 or later, `CBOM_BENCH_JDK` |
+
+```sh
+python3 -m cbom_bench generate runs/apps --suite python-apps-v1 --seed 42
+python3 -m cbom_bench verify runs/apps
+python3 -m cbom_bench run runs/apps --adapter cbom_bench.baseline -o runs/apps-keywords
+```
+
+A case is a project directory of two to nine files with a fixed entry point.
+A scanner still reports per file, and the benchmark folds a project's files
+into one answer. Each project is scored on two roles over 26 algorithms, from
+hashes and HMAC to ciphers, block modes, signatures and key derivation.
+
+- `present` live code names the algorithm to a cryptographic library, run or not
+- `uses` the entry point actually invokes it
+
+Projects put the call in another file, three files deep, behind a class or a
+closure. They pass the algorithm's name through arguments, configuration and
+lookup tables, or build it at run time. They hold calls that never run,
+comments, strings, identifiers and their own look-alike functions that carry
+an algorithm's name and do no cryptography. Each case lists these properties
+as `traits`, and a score reports recall and false claims for every one.
+
+Projects come as twins that differ by one small edit. The edit keeps the
+answers, changes the algorithm, removes the call from the run or touches only
+dead code. A pair counts when both twins are exactly right.
+
+What nobody can verify stays out of the score under `unknown`: the HMAC inside
+PBKDF2, an import that nothing uses, and a name in a lookup table that this
+run does not select. `cbom_bench/apps.py` holds the full contract that all
+three verifiers apply.
+
+The Python verifier interprets each project in a closed evaluator with a
+model of the four libraries, and rejects whatever it cannot decide. The
+JavaScript and Java verifiers check a closed dialect and then run every
+project once with the cryptographic API instrumented. An answer holds inside
+that dialect, API table and entry point.
+
+On seed 42 the keyword baseline claims `present` only. Expect precision 0.66
+and recall 0.96 on Python, 0.70 and 0.94 on JavaScript, 0.66 and 0.85 on
+Java, and under one project in three exactly right on each.
+
+## Hard Python applications
+
+Can a scanner work out what a program computes, not just read what it names?
+
+```sh
+python3 -m cbom_bench generate runs/hard --suite python-apps-hard-v1 --seed 42
+python3 -m cbom_bench verify runs/hard
+python3 -m cbom_bench run runs/hard --adapter cbom_bench.baseline -o runs/hard-keywords
+```
+
+`python-apps-hard-v1` holds 1,000 projects under the same contract as the
+application suites. In each one a small computation decides the answer. A
+rolling checksum over a label indexes a table of hash names. A name is
+stored reversed, shifted, in hex or in base64 and decoded at run time. A
+guard holds only after arithmetic on lengths and constants. A loop runs zero
+times, a handler is replaced before use, a subclass overrides the method that
+names the algorithm, a constructor is picked from a table by a computed index.
+
+Twins differ in one literal on one line, at most twelve characters, and that
+is enough to change which algorithm runs. The verifier is the closed
+interpreter of `python-apps-v1` and needs only the standard library. The
+tests also run projects with the real `hashlib` and `hmac` instrumented and
+require the same algorithms.
+
+On seed 42 the keyword baseline scores precision 0.56 and recall 0.90 on
+`present`, with no project and no twin pair exactly right.
+
+## Compare many scanners with repeats
+
+A campaign runs every scanner on every suite several times and survives any
+interruption. Write a plan, then init, run and report.
+
+```json
+{
+  "repeats": 20,
+  "suites": [{"id": "python-apps-v1", "seed": 42}],
+  "scanners": [
+    {"name": "keywords", "label": "Keyword baseline", "adapter": "cbom_bench.baseline"},
+    {"name": "claude-haiku", "label": "Claude Haiku", "adapter": "scanners.llm", "parallel": 2,
+     "options": {"backend": "claude", "model": "haiku"}}
+  ]
+}
+```
+
+```sh
+python3 -m cbom_bench campaign init runs/campaign --plan plan.json
+python3 -m cbom_bench campaign run runs/campaign --jobs 8
+python3 -m cbom_bench campaign status runs/campaign
+python3 -m cbom_bench campaign report runs/campaign
+```
+
+`init` generates and verifies each suite once and freezes it by digest.
+`run` does one attempt per suite, scanner and repeat, breadth first, and
+skips every attempt that already completed. Run it again after a crash, a
+usage limit or a reboot and it continues. A failed attempt is kept beside
+the others and tried again. `init` with a longer plan adds suites, scanners
+or repeats to the same campaign. `report` writes `comparison.html` and
+`summary.json` from whatever has completed. Beside the scores the report
+gives what a run takes: wall-clock time, tokens and the cost the model
+client reports, per 1,000 applications, and the machines the runs used.
+
+Repeats of one frozen suite show how much a scanner's own answers vary on
+the same input. They say nothing about another draw of applications. For
+that, make a second campaign from the same plan with other seeds and put
+the campaigns on one page. A suite entry also takes `"limit": 200` to
+freeze only its first 200 applications, in whole twin pairs.
+
+```sh
+python3 -m cbom_bench campaign init runs/seed-43 --plan plan-43.json
+python3 -m cbom_bench campaign run runs/seed-43
+python3 -m cbom_bench campaign report runs/campaign --also runs/seed-43
+```
+
+Each figure on the combined page is the mean over seeds of each seed's
+mean, with the lowest and highest single run. An answer counts as changed
+only between repeats of one seed.
+
+`scanners.llm` asks a language model through the `claude` or `codex` client.
+Every request is a new process in an empty directory, with no session, no
+memory and no tools. The model gets the role definitions, the ids in scope
+and the sources. Every answer is cached under the campaign by model, prompt
+and repeat, so a stopped run repeats no request and each repeat is a fresh
+sample. Two options decide how much the model sees:
+
+- `batch` is the number of projects in one request, 8 unless set. A model
+  that reads generated projects side by side can learn the generator's
+  habits from the neighbours, which a scanner that sees one project at a
+  time cannot. Set `batch` to 1 for a fair comparison. Larger batches only
+  save tokens.
+- `prompt` is `briefed` unless set: the model is told which constructs
+  count and which do not, such as dead code and names in comments. `plain`
+  gives one sentence per role. No other scanner is told the rules, so the
+  two prompts show how much of a model's score is the briefing.
+
+Model runs cost tokens: 6,100 projects take 6,100 requests per repeat at
+`batch` 1.
 
 ## Audit a run
 
