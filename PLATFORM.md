@@ -173,7 +173,8 @@ The first integration is a versioned, portable record of an attempt.
 repeat index, the tool's name, version and settings, the adapter, its claim
 rule and the names of the options it was given, the benchmark version and
 commit, an inventory digest of the bytes the scanner was given, timestamps,
-the outcome and a digest of each retained file. Option values stay out of
+the machine's processor, core count, memory, GPUs and starting load, the
+outcome and a digest of each retained file. Option values stay out of
 the record. The adapter runs in the benchmark process and is trusted code. It holds no seed, case label or answer. Keep it beside the
 existing outputs. Leave the scanner submission JSON, the two-file comparison
 JSON and the offline HTML format independent of the catalog. The platform
