@@ -1,6 +1,6 @@
 """File-level usage claims. Require explicit results even for silent files."""
 
-from . import ROLES, USAGE, suites
+from . import ROLES, USAGE, apps, suites
 from .baseline import keywords  # Preserve the original Python API.
 from .verify import VECTORS, require, verified_manifest
 
@@ -114,6 +114,8 @@ def score_registered(manifest, predictions):
             report["pairs_correct"] = sum(
                 wrong[role].isdisjoint(pair["paths"]) for pair in involved
             )
+            if getattr(package, "UNIT", "file") == "project":
+                report.update(apps.breakdown(cases, files, role, package.VOCABULARY))
             roles[role] = report
     # A total over fewer roles would share a name with a different denominator.
     complete = len(claimed) == len(package.ROLES)
@@ -154,13 +156,15 @@ def measure(cases, predictions, role, suite, vocabulary=tuple(VECTORS)):
             and len(set(claims)) == len(claims),
             f"invalid {role} claims {path}",
         )
-        found, truth = set(claims), set(case[role])
+        # A claim on a decision the verifier left unknown counts nowhere.
+        skip = set(case.get("unknown", {}).get(role, ()))
+        found, truth = set(claims) - skip, set(case[role])
         if suite == USAGE:
             groups.setdefault(case["group"], {})[case["form"]] = found
         tp += len(found & truth)
         fp += len(found - truth)
         fn += len(truth - found)
-        tn += len(set(vocabulary) - found - truth)
+        tn += len(set(vocabulary) - found - truth - skip)
         if found != truth:
             failures.append(
                 {

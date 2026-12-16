@@ -15,17 +15,23 @@ from .compare import errors, records
 from .generate import generate
 from .inputs import digests, inventory, source_files
 from .report import report
-from .score import score
+from .score import score, score_verified
 from .verify import verified_manifest, verify_suite
 
 
-def save(root, output, claims, label, purpose):
-    metrics = score(root, claims)
+def save(root, output, claims, label, purpose, manifest=None):
+    """Write claims and score. ``manifest`` is one already verified for ``root``.
+
+    With it the suite is not verified again and no explorer page is written,
+    which is what a campaign of many attempts on one frozen suite needs.
+    """
+    metrics = score(root, claims) if manifest is None else score_verified(manifest, claims)
     for name, value in (("claims", claims), ("score", metrics)):
         (output / f"{name}.json").write_text(
             json.dumps(value, indent=2, sort_keys=True) + "\n"
         )
-    report(root, claims, output / "report.html", label, purpose=purpose)
+    if manifest is None:
+        report(root, claims, output / "report.html", label, purpose=purpose)
     return metrics
 
 
@@ -45,8 +51,23 @@ def load_adapter(name):
 RESULTS = ("claims.json", "score.json", "report.html")
 
 
-def execute(root, suite, module, options, directory, label, repeat, planned):
-    """One attempt. The record survives a failed scan. A score does not."""
+def hints(suite):
+    """What an adapter may ask to be told about the suite it scans."""
+    package = suites.load(suite)
+    return {
+        "vocabulary": tuple(package.VOCABULARY if package else HASH_IDS),
+        "roles": tuple(package.ROLES if package else ("uses",)),
+        "extensions": tuple(getattr(package, "EXTENSIONS", (".py",))),
+        "entry": getattr(package, "ENTRY", None),
+    }
+
+
+def execute(root, suite, module, options, directory, label, repeat, planned, manifest=None, extra=None):
+    """One attempt. The record survives a failed scan. A score does not.
+
+    ``extra`` holds what the caller can tell an adapter that asks for it by
+    name, such as a shared cache directory or the number of this repeat.
+    """
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "raw").mkdir()
     # Replaced below by the digests of the bytes the scanner was given.
@@ -54,14 +75,17 @@ def execute(root, suite, module, options, directory, label, repeat, planned):
     record = attempt.start(suite, inputs, module, options, repeat, planned)
     try:
         record["scanner"] = module.identity(**options)
-        factory = options
-        if "vocabulary" in signature(module.adapter).parameters:
-            # An adapter that reads more than SHA-2 learns which names are in scope.
-            package = suites.load(suite)
-            factory = {
-                **options,
-                "vocabulary": tuple(package.VOCABULARY if package else HASH_IDS),
-            }
+        # An adapter that reads more than SHA-2 learns which names are in
+        # scope, and one that reads more than Python which files and roles.
+        accepted = signature(module.adapter).parameters
+        factory = {
+            **options,
+            **{
+                key: value
+                for key, value in {**hints(suite), **(extra or {})}.items()
+                if key in accepted
+            },
+        }
         claims = scan(
             root / "sources", module.adapter(directory / "raw", **factory), suite
         )
@@ -70,7 +94,7 @@ def execute(root, suite, module, options, directory, label, repeat, planned):
         if hasattr(module, "reported"):
             record["scanner"]["reported"] = module.reported(directory / "raw")
         name = label or f"{module.NAME} {record['scanner'].get('version', '')}".strip()
-        metrics = save(root, directory, claims, name, module.CLAIMS)
+        metrics = save(root, directory, claims, name, module.CLAIMS, manifest)
     except BaseException as exc:
         # An interrupted or failed attempt keeps its raw output and no result.
         for result in RESULTS:

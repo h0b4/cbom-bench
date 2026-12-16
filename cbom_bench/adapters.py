@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import ROLES, SUITES, USAGE, suites
+from . import ROLES, SUITES, USAGE, apps, suites
 from .assets import HASH_IDS
 from .inputs import parse_json, read_json, source_files, unique
 
@@ -23,12 +23,14 @@ def scan(sources, adapter, suite=USAGE):
     package = suites.load(suite)
     allowed = package.ROLES if package else ("uses", "mentions")[: 1 + (suite == ROLES)]
     vocabulary = package.VOCABULARY if package else HASH_IDS
+    projects = getattr(package, "UNIT", "file") == "project"
+    extensions = tuple(package.EXTENSIONS) if projects else (".py",)
     with TemporaryDirectory() as temp:
         directory = Path(temp) / "sources"
         directory.mkdir()
         digests = {}
         for name, data in source_files(sources).items():
-            if not name.endswith(".py") or not (package or "/" not in name):
+            if not name.endswith(extensions) or not (package or "/" not in name):
                 raise ValueError(f"unexpected input {name}")
             (directory / name).parent.mkdir(parents=True, exist_ok=True)
             (directory / name).write_bytes(data)
@@ -62,5 +64,8 @@ def scan(sources, adapter, suite=USAGE):
             files[name] = {"sha256": digests[name], **row}
         if package:
             roles = [role for role in allowed if role in claimed]
+            if projects:
+                # A bill of materials answers for the project. Fold its files.
+                files = apps.fold(files, digests, roles)
             return {"suite": suite, "roles": roles, "files": files}
         return {"suite": suite, "files": files} if suite == ROLES else files

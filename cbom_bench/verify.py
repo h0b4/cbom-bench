@@ -5,7 +5,7 @@ import hashlib
 import re
 from pathlib import Path
 
-from . import ROLES, SUITES, USAGE, suites
+from . import ROLES, SUITES, USAGE, apps, suites
 from .inputs import read_json, source_files
 
 # SHA-2 of the three ASCII bytes abc, FIPS 180-4 algorithms.
@@ -154,6 +154,8 @@ def verify_registered(root, manifest):
     suite, seed, cases = manifest["suite"], manifest["seed"], manifest["cases"]
     package = suites.load(suite)
     files = source_files(root / "sources")
+    if getattr(package, "UNIT", "file") == "project":
+        return verify_projects(manifest, package, files)
     require(isinstance(cases, dict) and set(cases) == set(files), "source set mismatch")
     for path, data in files.items():
         require(
@@ -170,6 +172,39 @@ def verify_registered(root, manifest):
         for role in package.ROLES:
             require(observed[path][role] == stated.get(role), f"incorrect truth {path}")
         require(observed[path] == stated, f"invalid scenario {path}")
+    return manifest
+
+
+def verify_projects(manifest, package, files):
+    """Check every project's bytes, then derive its case from them alone."""
+    suite, seed, cases = manifest["suite"], manifest["seed"], manifest["cases"]
+    extensions = tuple(package.EXTENSIONS)
+    require(all(path.endswith(extensions) for path in files), "unexpected input")
+    projects = apps.split(files)
+    require(isinstance(cases, dict) and set(cases) == set(projects), "source set mismatch")
+    for project, inside in projects.items():
+        case = cases[project]
+        digests = {path: hashlib.sha256(data).hexdigest() for path, data in inside.items()}
+        require(
+            isinstance(case, dict)
+            and case.get("files") == digests
+            and case.get("sha256") == apps.digest(digests),
+            f"changed source {project}",
+        )
+    observed = suites.part(suite, "verify").inspect(
+        seed,
+        {
+            project: {path: data.decode("utf-8") for path, data in inside.items()}
+            for project, inside in projects.items()
+        },
+    )
+    require(set(observed) == set(cases), "incomplete suite")
+    for project, case in cases.items():
+        stated = {key: value for key, value in case.items() if key not in ("sha256", "files")}
+        apps.check_case(observed[project], package.VOCABULARY, package.ROLES)
+        for role in package.ROLES:
+            require(observed[project][role] == stated.get(role), f"incorrect truth {project}")
+        require(observed[project] == stated, f"invalid scenario {project}")
     return manifest
 
 

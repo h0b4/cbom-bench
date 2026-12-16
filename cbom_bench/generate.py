@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import ROLES, SUITES, USAGE, suites
+from . import ROLES, SUITES, USAGE, apps, suites
 from .assets import HASH_IDS, catalog_ids
 
 FORMS = (
@@ -47,12 +47,23 @@ def generate(root: Path, seed: int, suite=USAGE, *, cbom=None):
     root.mkdir(parents=True, exist_ok=False)
     sources.mkdir()
     cases = {}
+    if getattr(suites.load(suite), "UNIT", "file") == "project":
+        # One case per project directory. Its digest covers every file in it.
+        for project, (files, intent) in built.items():
+            digests = {}
+            for inside, source in files.items():
+                file = sources / project / inside
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(source)
+                digests[inside] = hashlib.sha256(source).hexdigest()
+            cases[project] = {"sha256": apps.digest(digests), "files": digests, **intent}
+        built = {}
     for path, (source, intent) in built.items():
         file = sources / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(source)
         cases[path] = {"sha256": hashlib.sha256(source).hexdigest(), **intent}
-    for index, name in enumerate(() if built else names):
+    for index, name in enumerate(() if suites.load(suite) else names):
         for form in (names if suite == ROLES else FORMS):
             key = hashlib.sha256(f"{seed}/{name}/{form}".encode()).hexdigest()
             path = key[:16] + ".py"

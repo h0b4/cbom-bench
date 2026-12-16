@@ -4,7 +4,7 @@ import hashlib
 import re
 from pathlib import Path
 
-from . import ROLES, SUITES, USAGE, VERSION, suites
+from . import ROLES, SUITES, USAGE, VERSION, apps, suites
 
 NAME = "keywords"
 CLAIMS = "Each sha256, sha384 or sha512 anywhere in a file is one usage claim."
@@ -33,10 +33,27 @@ def identity():
     return {"name": NAME, "version": VERSION, "settings": {}}
 
 
-def adapter(output):
-    """The baseline as a run adapter. It claims usage and no other role."""
+def spelled(directory, vocabulary):
+    """Every vocabulary id that any text in a file spells, for any language."""
+    return {
+        file.relative_to(directory).as_posix(): sorted(
+            apps.named(file.read_text(encoding="utf-8")) & set(vocabulary)
+        )
+        for file in sorted(directory.rglob("*"))
+        if file.is_file()
+    }
+
+
+def adapter(output, vocabulary=None, roles=("uses",)):
+    """The baseline as a run adapter. It claims one role and no other.
+
+    In a project suite every spelling of an algorithm anywhere in a file is
+    one claim that the algorithm is present.
+    """
 
     def invoke(directory):
+        if "present" in roles:
+            return {name: {"present": ids} for name, ids in spelled(directory, vocabulary).items()}
         files = keywords(directory)
         return {name: {"uses": row["uses"]} for name, row in files.items()}
 
