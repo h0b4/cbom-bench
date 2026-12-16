@@ -2,10 +2,30 @@
 
 Options
   tools  directory containing jdk21 and cbomkit/{cbomkit-action,slf4j-simple.jar}
+  jobs   invocations at once for a collection of projects, 1 to 64, default 1
 
-Require matching Python index, scanned file and inventory totals. The log
-does not identify individual files without findings. For a collection of
-project directories, run the action separately on each project.
+CBOMkit analyses Python and Java. It reads no JavaScript, so a JavaScript
+suite is refused before anything runs.
+
+One invocation covers one project. Pointed at a collection of project
+directories the action indexes a single one of them, so each project is
+scanned on its own, ``jobs`` at a time, with its own output directory.
+
+Without a build file the action takes the first innermost directory that
+holds sources as the whole project and reads nothing else. Its exclude option
+decides which directories it may pick. The pattern set here matches every
+path that does not end in the language's suffix, which is every directory and
+no source file. The action then falls back to the directory it was given and
+reads every source file below it as one module. The pattern also replaces the
+action's default list, which would leave out files named like tests.
+
+Require matching indexed, parsed, scanned and occurrence totals for the
+suite's language in every invocation, and a log without a warning. The log
+does not identify individual files without findings.
+
+The claim is read from the ``name`` of a CycloneDX component whose asset type
+is ``algorithm``, on each file its ``evidence.occurrences`` cite. Keys, salts
+and other related material are not read.
 """
 
 import re
@@ -15,12 +35,20 @@ from zipfile import ZipFile
 from cbom_bench.assets import HASH_IDS
 from cbom_bench.inputs import parse_json
 
-from ._local import assets, check, inputs, run
+from ._local import assets, check, claimed, count, inputs, language, pool, run
 
 NAME = "cbomkit"
+# What the action calls each language it can index, by file suffix.
+INDEXED = {"python": ".py", "java": ".java"}
+# Matches a directory and never a source file, so the given root is the module.
+# A scan of one small project is mostly JVM start-up. These cut its processor
+# time to a third and change nothing it reports.
+JVM = ("-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC")
+EXCLUDE = {name: rf".(?<!{re.escape(suffix)})$" for name, suffix in INDEXED.items()}
+UNCHANGED = "The Java analyzer cannot skip unchanged files in this context."
 
 
-def identity(*, tools):
+def identity(*, tools, jobs="1"):
     jar = Path(tools) / "cbomkit/cbomkit-action/CBOMkit-action.jar"
     with ZipFile(jar) as archive:
         props = archive.read("META-INF/maven/org.pqca/CBOMkit-action/pom.properties")
@@ -31,18 +59,27 @@ def identity(*, tools):
         "settings": {
             "build": False,
             "modules": False,
-            "exclude": "zzz_never_matches_zzz",
+            "exclude": EXCLUDE,
             "jdk": 21,
             "heap": "8g",
+            "jvm": " ".join(JVM),
             "separate_project_roots": True,
+            "jobs": count(jobs),
         },
     }
 
 
-def adapter(output, *, tools, vocabulary=HASH_IDS):
+def adapter(
+    output, *, tools, jobs="1", vocabulary=HASH_IDS, roles=("uses",), extensions=(".py",)
+):
     output = output.resolve()
     root = Path(tools).resolve()
     action = root / "cbomkit/cbomkit-action"
+    jobs = count(jobs)
+    role = claimed(roles)
+    written = language(extensions)
+    if written not in INDEXED:
+        raise ValueError(f"{NAME} does not analyse {written}")
 
     def project(directory, destination):
         names = inputs(directory)
@@ -52,6 +89,7 @@ def adapter(output, *, tools, vocabulary=HASH_IDS):
             [
                 root / "jdk21/bin/java",
                 "-Xmx8g",
+                *JVM,
                 f"-Duser.home={home}",
                 f"-Djava.io.tmpdir={home}",
                 "-Dorg.slf4j.simpleLogger.defaultLogLevel=info",
@@ -64,7 +102,7 @@ def adapter(output, *, tools, vocabulary=HASH_IDS):
                 "GITHUB_OUTPUT": str(destination / "gh_output"),
                 "CBOMKIT_OUTPUT_DIR": str(destination / "cbom"),
                 "CBOMKIT_JAVA_REQUIRE_BUILD": "false",
-                "CBOMKIT_EXCLUDE": "zzz_never_matches_zzz",
+                "CBOMKIT_EXCLUDE": EXCLUDE[written],
                 "CBOMKIT_GENERATE_MODULE_CBOMS": "false",
                 "CBOMKIT_JAVA_JAR_DIR": str(action / "java/scan"),
             },
@@ -75,6 +113,8 @@ def adapter(output, *, tools, vocabulary=HASH_IDS):
             names,
             directory,
             vocabulary=vocabulary,
+            roles=roles,
+            extensions=extensions,
         )
 
     def invoke(directory):
@@ -84,30 +124,56 @@ def adapter(output, *, tools, vocabulary=HASH_IDS):
         if any(path.is_file() for path in roots):
             return project(directory, output)
         found = {}
-        for root in roots:
-            results = project(root, output / root.name)
+        scanned = pool(jobs, lambda root: project(root, output / root.name), roots)
+        for root, results in zip(roots, scanned):
             found.update({f"{root.name}/{name}": row for name, row in results.items()})
         return found
 
     return invoke
 
 
-CLAIMS = "File-linked CycloneDX algorithm occurrences count after matching indexed and scanned file totals, since CBOMkit gives no per-file completion list."
+CLAIMS = (
+    "Each file-linked CycloneDX algorithm occurrence is one claim for its file: of usage "
+    "in a file suite, where the asset name must be one hash, and of presence in a "
+    "project suite, where every in-scope algorithm the asset name spells counts. They "
+    "count after matching indexed and scanned file totals, since CBOMkit gives no "
+    "per-file completion list."
+)
 
 
-def rows(bom, log, names, directory="sources", *, vocabulary=HASH_IDS):
-    check(log)
+def rows(
+    bom, log, names, directory="sources", *, vocabulary=HASH_IDS, roles=("uses",),
+    extensions=(".py",),
+):
+    # The Java analyser says this once in every run. It is not a skipped file.
+    check(log.replace(UNCHANGED, ""))
+    if re.search(r"^\[[^\]]*\] WARN\b", log, re.MULTILINE):
+        raise ValueError("incomplete scanner log")
+    written = language(extensions)
+    if written not in INDEXED:
+        raise ValueError(f"{NAME} does not analyse {written}")
+    total = str(len(names))
     try:
         # CBOMkit omits the components key for a zero-finding inventory.
         components = bom.get("components", [])
+        claims = assets(
+            {**bom, "components": components}, names, directory, vocabulary, claimed(roles)
+        )
+        # The action counts one finding for each occurrence of each component.
+        findings = sum(
+            len(component.get("evidence", {}).get("occurrences", []))
+            for component in components
+        )
         if (
-            re.findall(r"\[(\d+) \.py files\]", log) != [str(len(names))]
-            or "Scanned 1 python projects" not in log
-            or re.findall(r"Scanned (\d+) files with", log) != [str(len(names))]
-            or re.findall(r"Wrote cbom .* with (\d+) findings", log)
-            != [str(len(components))]
+            # One module, holding every file, and no module of another language.
+            re.findall(r"\[(\d+) (\S+) files\]", log) != [(total, INDEXED[written])]
+            or f"Scanned 1 {written} projects" not in log
+            or re.findall(r"Scanned (\d+) files with", log) != [total]
+            or re.findall(r"Wrote cbom .* with (\d+) findings", log) != [str(findings)]
+            or written == "java"
+            and re.findall(r"parse (\d+) Main java source files", log) != [total]
         ):
             raise ValueError("incomplete CBOMkit scan")
-        return assets({**bom, "components": components}, names, directory, vocabulary)
+        return claims
     except (KeyError, TypeError, AttributeError) as exc:
         raise ValueError("malformed CBOMkit output") from exc

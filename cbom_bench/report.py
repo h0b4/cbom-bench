@@ -4,7 +4,7 @@ import json
 import re
 from importlib.resources import files
 
-from . import ROLES, suites
+from . import ROLES, apps, suites
 from .compare import errors, evaluate_runs, records
 from .verify import VECTORS
 
@@ -15,6 +15,19 @@ def display(algorithm):
     if re.fullmatch(r"sha\d+", family) and family != "sha3":
         return "SHA-" + family[3:] + ("/" + size if size else "")
     return algorithm.upper().replace("_", "-")
+
+
+def read_source(path):
+    """One file, or every file of a project under its own path."""
+    if path.is_dir():
+        return apps.source(
+            {
+                file.relative_to(path).as_posix(): file.read_text()
+                for file in sorted(path.rglob("*"))
+                if file.is_file()
+            }
+        )
+    return path.read_text()
 
 
 def report_runs(root, runs, output, reference=None, *, purpose=None):
@@ -46,7 +59,7 @@ def report_runs(root, runs, output, reference=None, *, purpose=None):
             {
                 **shown,
                 "path": path,
-                "source": (root / "sources" / path).read_text(),
+                "source": read_source(root / "sources" / path),
                 "claims": [
                     (submission["files"] if nested else submission)[path]
                     for submission in runs.values()

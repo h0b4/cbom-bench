@@ -99,6 +99,27 @@ class ExternalScanners(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unresolved"):
                 parse(["SHA-2"])
 
+    def test_a_java_error_class_in_the_log_stops_the_run(self):
+        for parse in (kit, cdx):
+            for line in ("java.lang.IllegalStateException: boom", "java.lang.OutOfMemoryError"):
+                with self.subTest(parse=parse, line=line), self.assertRaises(ValueError):
+                    parse(suffix="\n" + line)
+
+    def test_cbomkit_counts_occurrences_as_findings(self):
+        """The action logs one finding for each occurrence, not for each asset."""
+        bom = inventory(["SHA-256"], "sources/a.py")
+        bom["components"][0]["evidence"]["occurrences"].append({"location": "sources/b.py"})
+        log = (
+            "Found project module '' [2 .py files]\nScanned 1 python projects\n"
+            "Scanned 2 files with 8 lines\nWrote cbom cbom.json with {} findings"
+        )
+        self.assertEqual(
+            cbomkit.rows(bom, log.format(2), NAMES, "/tmp/sources"),
+            {"a.py": {"uses": ["sha256"]}, "b.py": {"uses": ["sha256"]}},
+        )
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            cbomkit.rows(bom, log.format(1), NAMES, "/tmp/sources")
+
     def test_project_assets(self):
         for parse in (kit, cdx):
             with self.assertRaisesRegex(ValueError, "project-level"):

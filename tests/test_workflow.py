@@ -114,6 +114,18 @@ class Workflow(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 hoba.rows({**result, "stats": {**result["stats"], **change}})
+        # The record carries what the classifier was asked, and only what the tool wrote.
+        usage = {"requests": 3, "input_tokens": 4100, "cached_tokens": 0, "retries": 1, "wall_s": 12.34}
+        for stats, expected in (
+            (usage, {"requests": 3, "input_tokens": 4100, "cached_tokens": 0, "retries": 1, "seconds": 12.3}),
+            ({}, {}),
+        ):
+            (self.work / "findings.json").write_text(
+                json.dumps({**result, "tool_version": "1", "stats": {**result["stats"], **stats}})
+            )
+            self.assertEqual(
+                hoba.reported(self.work), {"tool_version": "1", "criteria": None, "config": None, **expected}
+            )
         result["occurrences"][0]["detail"] = {}
         with self.assertRaisesRegex(ValueError, "unresolved"):
             hoba.rows(result)
@@ -306,6 +318,34 @@ class Workflow(unittest.TestCase):
             run(self.root, module, {}, self.work / "exit")
         record = read_json(self.work / "exit" / "attempt.json")
         self.assertEqual((record["outcome"], record["error"]), ("failed", "SystemExit: 1"))
+
+    def test_attempt_records_the_machine_without_naming_it(self):
+        from cbom_bench import attempt
+
+        with redirect_stdout(io.StringIO()):
+            run(self.root, "cbom_bench.baseline", {}, self.work / "machine")
+        record = read_json(self.work / "machine" / "attempt.json")
+        machine = record["environment"]
+        # Exactly these facts: no host name, user or path identifies the machine's owner.
+        self.assertEqual(
+            sorted(machine), ["cpu", "cpus", "gpu_load", "gpus", "load", "machine", "memory_gb", "platform", "python"]
+        )
+        self.assertGreaterEqual(machine["cpus"], 1)
+        self.assertIsInstance(machine["gpus"], list)
+        listing = "NVIDIA Example 1, 37\nNVIDIA Example 2, 96\n"
+        with patch.object(attempt, "answer", side_effect=lambda command: listing if command[0] == "nvidia-smi" else ""):
+            seen = attempt.hardware()
+        self.assertEqual((seen["gpus"], seen["gpu_load"]), (["NVIDIA Example 1", "NVIDIA Example 2"], 96))
+        # A machine that answers nothing still yields a record, with the gaps left null.
+        with patch.object(attempt, "answer", return_value=""), \
+                patch.object(attempt.os, "getloadavg", side_effect=OSError), \
+                patch.object(attempt.os, "sysconf", side_effect=ValueError), \
+                patch.object(attempt.Path, "is_file", return_value=False), \
+                patch.object(attempt.platform, "processor", return_value=""):
+            self.assertEqual(
+                attempt.hardware(),
+                {"cpu": None, "cpus": attempt.os.cpu_count(), "memory_gb": None, "gpus": [], "gpu_load": None, "load": None},
+            )
 
     def test_attempt_records_scanned_bytes_and_no_option_values(self):
         output = self.work / "options"

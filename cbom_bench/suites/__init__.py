@@ -13,6 +13,10 @@ PACKAGES = {
     "python-hash-semantics-v1": "semantics",
     "python-hash-crossfile-v1": "crossfile",
     "python-hash-libraries-v1": "libraries",
+    "python-apps-v1": "pyapps",
+    "python-apps-hard-v1": "pyhard",
+    "javascript-apps-v1": "jsapps",
+    "java-apps-v1": "javaapps",
 }
 
 

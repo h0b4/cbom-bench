@@ -181,8 +181,37 @@ def main():
             )
         if action == "score":
             cmd.add_argument("predictions", type=Path, help="scanner claims JSON file")
+    campaign = commands.add_parser(
+        "campaign",
+        help="Compare many scanners on frozen suites, with repeats, and resume after any stop.",
+        description="A campaign directory holds frozen suites and one attempt per suite, scanner "
+        "and repeat. init creates or extends it from a plan, run does the cells that are missing, "
+        "status counts them and report draws the comparison.",
+    )
+    campaign.add_argument("step", choices=("init", "run", "status", "summary", "report", "cell"))
+    campaign.add_argument("path", type=Path, help="campaign directory")
+    campaign.add_argument("suite", nargs="?", help=argparse.SUPPRESS)
+    campaign.add_argument("scanner_name", nargs="?", help=argparse.SUPPRESS)
+    campaign.add_argument("repeat", nargs="?", type=int, help=argparse.SUPPRESS)
+    campaign.add_argument("--plan", type=Path, help="init: JSON plan of suites, scanners and repeats")
+    campaign.add_argument("--jobs", type=int, default=4, help="run: cells at once")
+    campaign.add_argument("--scanner", action="append", help="run: only this scanner, repeatable")
+    campaign.add_argument("--only-suite", action="append", help="run: only this suite, repeatable")
+    campaign.add_argument("--upto", type=int, help="run: only repeats up to this number")
+    campaign.add_argument("--retries", type=int, default=1, help="run: extra tries for a failed cell")
+    campaign.add_argument("-o", "--output", type=Path, help="report: HTML file to write")
+    campaign.add_argument("--also", type=Path, action="append",
+                          help="report: a campaign with the same suites at another seed, repeatable")
     args = parser.parse_args()
     try:
+        if args.action == "campaign":
+            from . import campaign as campaigns
+
+            if args.step == "cell":
+                args.scanner = args.scanner_name
+            if args.step == "init" and not args.plan:
+                raise ValueError("init needs --plan")
+            return campaigns.main(args)
         if args.action == "demo":
             return demo(args.path, args.seed)
         if args.action == "run":
