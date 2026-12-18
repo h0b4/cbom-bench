@@ -57,6 +57,9 @@ class Registered(unittest.TestCase):
         self.assertEqual(
             data["names"], {"sha256": "SHA-256", "sha384": "SHA-384", "sha512": "SHA-512"}
         )
+        # Only a project suite names a unit and traits. A file suite keeps its forms.
+        self.assertNotIn("unit", data)
+        self.assertNotIn("traits", data)
         self.assertEqual(data["verifier"], "cbom_bench.suites.semantics.verify.inspect")
         self.assertEqual(data["pairs"], suites.part(SUITE, "verify").pairs(self.cases))
         self.assertEqual(len(data["pairs"]), 21)

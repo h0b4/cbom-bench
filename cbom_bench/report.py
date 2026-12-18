@@ -93,6 +93,11 @@ def report_runs(root, runs, output, reference=None, *, purpose=None):
                 "verifier": f"{verifier.__name__}.inspect",
             }
         )
+        if getattr(package, "UNIT", "file") == "project":
+            # A project stands under each of its traits. One column per form would be hundreds.
+            held = {trait for case in manifest["cases"].values() for trait in case["form"].split("+")}
+            data["unit"] = "project"
+            data["traits"] = {trait: apps.TRAIT_TITLES[trait] for trait in apps.TRAITS if trait in held}
     # Keep even user-supplied labels inert inside the script element.
     payload = json.dumps(data, ensure_ascii=True).replace("<", "\\u003c")
     template = files("cbom_bench").joinpath("explorer.html").read_text(encoding="utf-8")
