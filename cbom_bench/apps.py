@@ -111,6 +111,15 @@ USED_TRAITS = ("direct", "cross-file", "chain", "flow", "flow-cross-file", "cons
 LATENT_TRAITS = ("dead-call", "unselected")
 ABSENT_TRAITS = ("comment", "string", "identifier", "fake-api")
 TRAITS = USED_TRAITS + LATENT_TRAITS + ABSENT_TRAITS
+# What a trait means to a reader. Every report uses these words.
+TRAIT_TITLES = {
+    "direct": "called in the entry file", "cross-file": "called in another file",
+    "chain": "three or more files deep", "flow": "name comes from elsewhere in the file",
+    "flow-cross-file": "name comes from another file", "constructed": "name is built at run time",
+    "dead-call": "call that never runs", "unselected": "constructor stored, never called",
+    "comment": "only in a comment", "string": "only in a string",
+    "identifier": "only in an identifier", "fake-api": "project's own look-alike",
+}
 
 # Spellings that name something else and must not leave a shorter match behind,
 # then spellings of one construction that name several ids. Applied in order

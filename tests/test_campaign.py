@@ -12,8 +12,9 @@ from html import escape
 from pathlib import Path
 from unittest.mock import patch
 
-from cbom_bench import campaign, league
+from cbom_bench import apps, campaign, league
 from cbom_bench.inputs import digests, inventory, read_json, source_files
+from cbom_bench.report import report
 from cbom_bench.suites import jsapps, pyapps
 from cbom_bench.verify import verified_manifest
 
@@ -251,11 +252,32 @@ class Campaign(unittest.TestCase):
         for cell in summary["cells"].values():
             for scored in cell["runs"]:
                 self.assertGreaterEqual(scored["seconds"], 0)
-        self.assertIn("makes no claim about this", html)
+        # Each thing is said once: who makes no claim, and who answers the most applications exactly.
+        self.assertEqual(html.count("makes no claim about this"), 1)
+        self.assertIn('<p class="verdict">Alternating answers answers the most applications exactly: ', html)
+        self.assertNotIn("<details", html)
         self.assertNotIn(str(self.root.parent), html)
         self.assertNotIn(str(Path.cwd()), html)
         self.cli("report")
         self.assertEqual((self.root / "comparison.html").read_text(), html)
+
+    def test_explorer_groups_projects_by_trait(self):
+        campaign.init(self.root, plan(KEYWORDS))
+        self.run_cells()
+        suite = self.root / "suites" / pyapps.ID
+        claims = read_json(campaign.place(self.root, pyapps.ID, "keywords", 1) / "claims.json")
+        out = self.root / "explorer.html"
+        report(suite, claims, out, "Keywords")
+        data = json.loads(out.read_text().split("const data=", 1)[1].split(";\n", 1)[0])
+        self.assertEqual(data["unit"], "project")
+        held = {trait for case in data["cases"] for trait in case["form"].split("+")}
+        self.assertGreater(len(held), 2)
+        self.assertEqual(data["traits"], {trait: apps.TRAIT_TITLES[trait] for trait in apps.TRAITS if trait in held})
+        self.assertEqual(list(data["traits"]), [trait for trait in apps.TRAITS if trait in held])
+        # A project's source names each of its files on a line of its own.
+        for case in data["cases"]:
+            self.assertTrue(case["source"].startswith("======== "))
+            self.assertIn("======== app.py\n", case["source"])
 
 
     def test_report_over_several_seeds(self):
@@ -278,13 +300,17 @@ class Campaign(unittest.TestCase):
         runs = [{"seed": 42, "x": 0.2}, {"seed": 42, "x": 0.4}, {"seed": 43, "x": 0.9}, {"seed": 44, "x": None}]
         value, low, high = league.spread(runs, lambda run: run["x"])
         self.assertEqual((round(value, 6), low, high), (0.6, 0.2, 0.9))
+        # The lowest and highest run are printed when they differ, and left out when they agree.
+        self.assertEqual(league.ranged(0.616, 0.62), "<small>61.6–62.0</small>")
+        self.assertEqual(league.ranged(0.7033, 0.7042), "")
+        self.assertEqual(league.ranged(None, None), "")
         # The alternating scanner changed answers within seed 42. Nothing is compared across seeds.
         self.assertEqual(probe["moved"], first["cells"][f"{pyapps.ID}/probe"]["moved"])
         self.assertEqual(keywords["moved"], {"present": 0})
         html = league.page(both)
         self.assertIn("2 seeds: 42, 43", html)
         self.assertIn("1 of 2 seeds", html)
-        self.assertIn("<b>16</b><span>applications</span>", html)
+        self.assertIn("16 applications · 2 seeds, each a new draw of every suite", html)
         self.assertIn("a new draw of every suite", html)
         self.assertNotIn("a new draw of every suite", league.page(first))
         self.cli("report", "--also", str(other))
