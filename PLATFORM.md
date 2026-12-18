@@ -49,7 +49,7 @@ Coverage cells show completed and planned repetitions, failures, and the
 input and scoring revisions behind a score. Distinguish untested, pending,
 failed, unsupported and invalid. A missing score displays a reason. A valid
 zero is a result. Preserve filters, selection and reference on drill-down and
-return. Keep the CLI report's Overview, Inspector and Brief as views of one
+return. Keep the CLI report's Overview and Inspector as views of one
 exported selection.
 
 ## Records and identity
