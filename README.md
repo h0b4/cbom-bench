@@ -18,23 +18,29 @@ python3 -m cbom_bench demo
 ```
 
 The demo explains one false alarm and prints the path to a self-contained
-HTML report. Open it locally in a browser with JavaScript enabled. Search for
-an algorithm, filter errors, select a case and expand its verification
-evidence. Reports open in **Dark** mode. Select **Light** in the top bar for
-a white background. Switching themes or views keeps the selected case.
+HTML report. Open it locally in a browser with JavaScript enabled. Reports
+follow the light or dark setting of the system. Select **Light** or **Dark**
+in the top bar to change it. Switching themes or views keeps the selected
+case.
 
-- **Overview** shows exact files by scenario. Select a group to filter the case list.
-  Green segments indicate exact matches. Hatched segments indicate files
-  with errors. Each row represents one run.
-- **Inspector** puts the source and verified claims first. Focus a case in the
-  list and use the up and down arrow keys to step through results.
-- **Brief** uses a compact table for reading or printing the summary.
+- **Overview** opens with one sentence naming the run with the most exact
+  files. A table of squares follows with one row per run and one column per
+  scenario. Each square is one file. A filled square is an exact file. A red
+  ring is a file with an extra or missing claim. Bars then show the extra,
+  found and missed claims of each scored role beside precision and recall.
+  A comparison adds the errors each run fixed and introduced. Select any
+  count to open its files in Inspector. Print this view for a summary.
+- **Inspector** lists the files. Search for an algorithm, filter errors and
+  select a case to see its source, the verified claims and the claims of
+  every run. Each claimed algorithm is one label, and a wrong one says
+  whether it is extra or missing. Focus a case in the list and use the up
+  and down arrow keys to step through results.
 
 The demo creates a fresh directory under `runs/` every time.
 No additional packages, scanner, model or web server are needed.
 
-Open **How to read this benchmark** for the scoring rules and scope.
-All three views use the same scores and reference run.
+Both views use the same scores and reference run. The last line of a report
+names the verifier and the scope of its results.
 
 ## Start with your question
 
@@ -265,8 +271,9 @@ that makes no claim for a role has no errors there, so subtracting it from a
 run that does would report fixes nobody made. The command stops and names
 the difference.
 
-The **reference run** defaults to the first named input. Use the picker
-in any view to switch it. Read each row relative to that reference.
+The **reference run** defaults to the first named input. Switch it in the
+change panel of Overview or beside the case list in Inspector. Read each row
+relative to that reference.
 
 - **New** counts errors in the row that the reference avoided.
 - **Fixed** counts reference errors the row avoided.
@@ -626,6 +633,11 @@ Projects come as twins that differ by one small edit. The edit keeps the
 answers, changes the algorithm, removes the call from the run or touches only
 dead code. A pair counts when both twins are exactly right.
 
+`report` and `compare` draw these suites with the same two views. Overview
+counts exact projects and groups them by trait, so a project stands under
+each trait it holds. Inspector shows every file of the selected project
+under its own name.
+
 What nobody can verify stays out of the score under `unknown`: the HMAC inside
 PBKDF2, an import that nothing uses, and a name in a lookup table that this
 run does not select. `cbom_bench/apps.py` holds the full contract that all
@@ -698,9 +710,16 @@ skips every attempt that already completed. Run it again after a crash, a
 usage limit or a reboot and it continues. A failed attempt is kept beside
 the others and tried again. `init` with a longer plan adds suites, scanners
 or repeats to the same campaign. `report` writes `comparison.html` and
-`summary.json` from whatever has completed. Beside the scores the report
-gives what a run takes: wall-clock time, tokens and the cost the model
-client reports, per 1,000 applications, and the machines the runs used.
+`summary.json` from whatever has completed. The page looks like the offline
+explorer and follows the light or dark setting of the system. It opens with
+the scanner that answers the most applications exactly, among those that ran
+every suite, then one bar per scanner over all suites. A table gives what a
+run takes: wall-clock time, tokens and the cost the model client reports,
+per 1,000 applications, and how many answers changed between repeats. Each
+suite then has one table per role with exact applications, twin pairs and
+the share found or wrongly claimed for every trait. The last line names the
+machines the runs used. Precision, recall and F1 of every run are in
+`summary.json`.
 
 Repeats of one frozen suite show how much a scanner's own answers vary on
 the same input. They say nothing about another draw of applications. For
