@@ -2,9 +2,10 @@
 
 CBOM Bench helps you find where a cryptography bill of materials (CBOM)
 scanner misses real calls or reports names that appear only in text.
-Each mistake points to a small source file with an independently verified
-answer. The current suites are Python programs that call, import or only
-name a hash algorithm, in one file or across two.
+Each mistake points to source with an independently verified answer. The
+suites run from single Python files that call, import or only name a hash
+algorithm, through small applications in Python, JavaScript and Java, to
+Python repositories of up to 10,000 files with vendored dependencies.
 
 The CLI and offline reports work independently. The [platform specification](PLATFORM.md)
 defines the planned history of scans, benchmark releases and evaluations.
@@ -680,6 +681,71 @@ require the same algorithms.
 On seed 42 the keyword baseline scores precision 0.56 and recall 0.90 on
 `present`, with no project and no twin pair exactly right.
 
+## Repositories with dependencies
+
+Does a scanner's answer survive when the same code sits in a repository a
+thousand times larger, or five dependencies away from the entry point?
+
+```sh
+python3 -m cbom_bench generate runs/repo --suite python-repo-v1 --seed 42
+python3 -m cbom_bench verify runs/repo
+python3 -m cbom_bench run runs/repo --adapter cbom_bench.baseline -o runs/repo-keywords
+```
+
+`python-repo-v1` holds 190 repositories with 92,800 Python files per seed.
+A repository has an entry point `main.py`, a first-party package `app/`, a
+lock file `deps.py`, and dependencies vendored under
+`third_party/<name>-<version>/`. A case is one component: the first-party
+code or one dependency directory. Each of the 3,790 components is scored on
+`present` and `uses` under the contract of the application suites, and an
+algorithm belongs to the component whose file holds the call into the
+library, wherever its name came from.
+
+| Files in a repository | 10 | 100 | 1,000 | 10,000 |
+| --- | --- | --- | --- | --- |
+| Repositories per seed | 80 | 80 | 24 | 6 |
+
+The same cryptographic code is placed at every size. A repository of 100
+files holds the components of its ten-file version with the same answers,
+and everything added holds no cryptography, though it does hold comments,
+strings and identifiers that spell algorithm names. A change in a scanner's
+answers from one size to the next is therefore the effect of scale alone,
+and a score reports every count per size. Add `--limit 160` to `generate`
+for the first 160 repositories, which are the two smaller sizes.
+
+The executed call sits zero to five dependencies below the entry point, and
+the trait `depth-N` says how many. Its algorithm may be spelled where the
+call is, in another file, or only in another component that passes the name
+down. A component can also hold cryptography that never runs: in a release
+the lock does not select, in a locked dependency nothing imports, in a
+function nobody calls. Twins differ in one line, such as the lock choosing
+the other release of a dependency.
+
+A scanner is started once for every repository, on a tree that holds that
+repository alone, so `attempt.json` records the seconds of each one under
+`projects`, with the tokens and cost where the tool reports them. One
+repository that fails fails the run.
+
+The verifier is the closed interpreter of `python-apps-v1` with one import
+root per locked dependency. It derives every answer, every trait and the
+size ladder from the bytes. The tests also run sampled repositories under
+real Python with `hashlib` and `hmac` instrumented and require the same
+algorithms in the same components.
+
+On seed 42 the keyword baseline keeps a recall near 0.95 on `present` at
+every size while its precision falls from 0.67 at 10 files to 0.39 at 100,
+0.07 at 1,000 and 0.01 at 10,000, where a repository gets 565 false claims.
+No repository and no twin pair is entirely right at any size.
+
+`scanners.llm` asks a model about one repository per request and reads one
+answer per component. `"read": "slice"` sends only the files that a parser
+picks: those that name an algorithm or a cryptographic library, the import
+path from the entry point to each, and what the files on that path import.
+That is about a quarter of a 100-file repository and a tenth of a
+10,000-file one, and what is left out the model never sees. `window` is
+the most characters of source one request may carry, 600,000 unless set. A
+repository beyond it fails the run and is never cut short.
+
 ## Compare many scanners with repeats
 
 A campaign runs every scanner on every suite several times and survives any
@@ -737,6 +803,23 @@ Each figure on the combined page is the mean over seeds of each seed's
 mean, with the lowest and highest single run. An answer counts as changed
 only between repeats of one seed.
 
+`campaign frontier` answers which scanner is the cheapest that is not
+measurably worse than the best.
+
+```sh
+python3 -m cbom_bench campaign frontier runs/models --also runs/tools
+```
+
+It compares scanners on the repositories that all of them completed, at the
+same seed, and counts a repository as right when every one of its cases is.
+For each scanner it prints the repositories only the best got right, those
+only this scanner got right, and the chance of a split that uneven between
+two equally good scanners, by the exact sign test. A scanner is level with
+the best at a chance of 0.05 or more. On few repositories that is weak
+evidence, which is why both counts are printed. The pick is the level
+scanner with the lowest reported cost per repository. A scanner that
+reports no cost is never treated as free.
+
 `scanners.llm` asks a language model through the `claude` or `codex` client.
 Every request is a new process in an empty directory, with no session, no
 memory and no tools. The model gets the role definitions, the ids in scope
@@ -756,6 +839,38 @@ sample. Two options decide how much the model sees:
 
 Model runs cost tokens: 6,100 projects take 6,100 requests per repeat at
 `batch` 1.
+
+`"backend": "http"` posts each request to any server that speaks the
+OpenAI chat-completions protocol, such as a local model server or a small
+hosted model. `url` is the base URL, to which the adapter adds
+`/chat/completions`, and `model` is required. `key_env` names the
+environment variable that holds the key; the key itself is never written,
+and without `key_env` no key is sent. `price_in` and `price_out`, in US
+dollars per million input and output tokens, give each request a cost from
+the token counts the server reports; without them the run has no cost, not
+a cost of zero. `max_tokens`, `temperature` and `json`, which asks for a
+JSON object, are sent only when set. A busy server, a server error or a
+timeout is tried again up to five times, and then the scan fails. The
+backend offers no tools and refuses an answer that calls one. The endpoint,
+model and every setting that can change an answer are part of the cache
+key and the scanner's identity. When the URL is not on this machine, the
+sources leave it.
+
+```json
+{"name": "qwen-local", "label": "Qwen 7B, local", "adapter": "scanners.llm", "parallel": 2,
+ "options": {"backend": "http", "url": "http://127.0.0.1:8000/v1", "model": "qwen2.5-7b-instruct",
+             "prompt": "compact", "batch": 1, "temperature": 0, "price_in": 0, "price_out": 0}}
+```
+
+`"prompt": "compact"` gives the rules of `briefed` in 1,260 characters
+instead of 2,000, counted with the Python suite's ids, and asks for minified JSON with two disjoint lists per project,
+`used` and `unused`, and nothing else. `present` is read as both lists and
+`uses` as the first, so the answer holds each id once and the model has no
+room for explanations. An answer in another shape is unreadable and is
+asked again. For a comparison of speed and cost, the adapter reports for
+every backend the requests, input and output tokens, the cost where it is
+known, the total model seconds and the median and 95th percentile of
+seconds per request.
 
 ## Audit a run
 
@@ -800,9 +915,11 @@ Add independent semantic checks and deliberately broken fixtures for each new
 construct. Version the suite when its meaning or case mix changes. A new suite
 is a package under `cbom_bench/suites/` with separate `generate` and `verify`
 modules and one line in the registry. Its verifier derives the whole case
-table from the bytes and never imports the generator. Future work
-includes richer variants, a second language and more workloads for the
-runtime check. Keep unknowns outside the scored universe and document coverage.
+table from the bytes and never imports the generator. A suite whose
+projects divide into scored parts gives a `split` function, names its
+`GROUPS` to have every count reported per group, and sets `INVOCATION` to
+`"project"` to have each project scanned and timed on its own. Keep unknowns
+outside the scored universe and document coverage.
 
 ## License
 
