@@ -3,6 +3,8 @@
 Options
   tools  directory containing jdk21 and cbomkit/{cbomkit-action,slf4j-simple.jar}
   jobs   invocations at once for a collection of projects, 1 to 64, default 1
+  timeout  seconds one project may take, default 300. A project that takes
+         longer stops the run
 
 CBOMkit analyses Python and Java. It reads no JavaScript, so a JavaScript
 suite is refused before anything runs.
@@ -48,7 +50,13 @@ EXCLUDE = {name: rf".(?<!{re.escape(suffix)})$" for name, suffix in INDEXED.item
 UNCHANGED = "The Java analyzer cannot skip unchanged files in this context."
 
 
-def identity(*, tools, jobs="1"):
+def seconds(value):
+    if not re.fullmatch(r"[1-9]\d{0,4}", str(value)):
+        raise ValueError("timeout must be a whole number of seconds from 1 to 99999")
+    return int(str(value))
+
+
+def identity(*, tools, jobs="1", timeout=None):
     jar = Path(tools) / "cbomkit/cbomkit-action/CBOMkit-action.jar"
     with ZipFile(jar) as archive:
         props = archive.read("META-INF/maven/org.pqca/CBOMkit-action/pom.properties")
@@ -65,13 +73,15 @@ def identity(*, tools, jobs="1"):
             "jvm": " ".join(JVM),
             "separate_project_roots": True,
             "jobs": count(jobs),
+            **({"timeout": seconds(timeout)} if timeout is not None else {}),
         },
     }
 
 
 def adapter(
-    output, *, tools, jobs="1", vocabulary=HASH_IDS, roles=("uses",), extensions=(".py",)
+    output, *, tools, jobs="1", vocabulary=HASH_IDS, roles=("uses",), extensions=(".py",), timeout=None
 ):
+    limit = seconds(timeout) if timeout is not None else None  # the runner's own limit when not given
     output = output.resolve()
     root = Path(tools).resolve()
     action = root / "cbomkit/cbomkit-action"
@@ -106,6 +116,7 @@ def adapter(
                 "CBOMKIT_GENERATE_MODULE_CBOMS": "false",
                 "CBOMKIT_JAVA_JAR_DIR": str(action / "java/scan"),
             },
+            **({"timeout": limit} if limit else {}),
         )
         return rows(
             parse_json((destination / "cbom/cbom.json").read_text()),

@@ -2,6 +2,9 @@
 
 Options
   executable  path to the ``hoba`` command (required)
+  vendored    "true" to pass ``--include-vendored``. Without it the screen skips
+              ``third_party/``, ``vendor/`` and the like, the file count then
+              differs from the files given, and the run stops
 
 The screen lists places that name cryptography. Hoba states that these are
 places to look and not confirmed uses. Counting them as claims is this
@@ -44,7 +47,7 @@ def rows(result, names, vocabulary=HASH_IDS, *, directory="sources", roles=("use
         or result.get("files") != len(names)
         or not isinstance(result.get("signs"), list)
     ):
-        raise ValueError("incomplete Hoba screen")
+        raise ValueError(f"incomplete Hoba screen: it read {result.get('files')} of {len(names)} files")
     role = claimed(roles)
     found = {name: set() for name in names}
     for sign in result["signs"]:
@@ -61,18 +64,24 @@ def rows(result, names, vocabulary=HASH_IDS, *, directory="sources", roles=("use
     return {name: {role: sorted(values)} for name, values in found.items()}
 
 
-def identity(executable):
+def command(vendored="false"):
+    if vendored not in ("true", "false"):
+        raise ValueError("vendored must be true or false")
+    return ["screen", "--json"] + (["--include-vendored"] if vendored == "true" else [])
+
+
+def identity(executable, vendored="false"):
     version = subprocess.run(
         [str(executable), "--version"], capture_output=True, text=True, timeout=60, check=True
     ).stdout.strip()
-    return {"name": NAME, "version": version, "settings": {"command": "screen --json"}}
+    return {"name": NAME, "version": version, "settings": {"command": " ".join(command(vendored))}}
 
 
-def adapter(output, executable, vocabulary=HASH_IDS, roles=("uses",)):
+def adapter(output, executable, vocabulary=HASH_IDS, roles=("uses",), vendored="false"):
     def invoke(directory):
         names = inputs(directory)
         result = subprocess.run(
-            [str(executable), "screen", "--json", str(directory)],
+            [str(executable), *command(vendored), str(directory)],
             capture_output=True, text=True, timeout=1800, check=True,
         )
         (output / "screen.json").write_text(result.stdout)

@@ -4,6 +4,9 @@ Options
   executable   path to the ``hoba`` command (required)
   clef_url     classifier endpoint, default http://localhost:30000
   thorough     "true" to have the classifier read every line
+  vendored     "true" to pass ``--include-vendored``. Without it Hoba skips
+               ``third_party/``, ``vendor/`` and the like, and a suite that keeps
+               sources there stops the run, since those files are not in the report
   concurrency  requests in flight, 1 to 64. Hoba's own default when not given
   model        model id to ask for. Hoba's own default when not given
   key_env      name of the environment variable that holds an API key, for an
@@ -173,10 +176,11 @@ def rows(result, vocabulary=HASH_IDS, *, names=None, directory="sources", roles=
 
 
 def command(executable, clef_url="http://localhost:30000", thorough="false", concurrency=None, model=None,
-            key_env=None, price_per_mtok=None):
-    if thorough not in ("true", "false"):
-        raise ValueError("thorough must be true or false")
+            key_env=None, price_per_mtok=None, vendored="false"):
+    if thorough not in ("true", "false") or vendored not in ("true", "false"):
+        raise ValueError("thorough and vendored must be true or false")
     extra = ["--thorough"] if thorough == "true" else []
+    extra += ["--include-vendored"] if vendored == "true" else []
     if concurrency is not None:
         extra += ["--concurrency", str(count(concurrency, "concurrency"))]
     if model is not None:
