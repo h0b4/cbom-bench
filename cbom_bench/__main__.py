@@ -170,6 +170,9 @@ def main():
             cmd.add_argument(
                 "--cbom", type=Path, help="CycloneDX 1.7 asset catalog to check (see assets)"
             )
+            cmd.add_argument(
+                "--limit", type=int, help="keep the first projects of a project suite, in whole twin pairs"
+            )
         if action == "verify":
             cmd.add_argument(
                 "--evidence", action="store_true", help="emit private truth records"
@@ -188,7 +191,7 @@ def main():
         "and repeat. init creates or extends it from a plan, run does the cells that are missing, "
         "status counts them and report draws the comparison.",
     )
-    campaign.add_argument("step", choices=("init", "run", "status", "summary", "report", "cell"))
+    campaign.add_argument("step", choices=("init", "run", "status", "summary", "report", "frontier", "cell"))
     campaign.add_argument("path", type=Path, help="campaign directory")
     campaign.add_argument("suite", nargs="?", help=argparse.SUPPRESS)
     campaign.add_argument("scanner_name", nargs="?", help=argparse.SUPPRESS)
@@ -201,7 +204,8 @@ def main():
     campaign.add_argument("--retries", type=int, default=1, help="run: extra tries for a failed cell")
     campaign.add_argument("-o", "--output", type=Path, help="report: HTML file to write")
     campaign.add_argument("--also", type=Path, action="append",
-                          help="report: a campaign with the same suites at another seed, repeatable")
+                          help="report: a campaign with the same suites at another seed, repeatable. "
+                               "frontier: another campaign whose scanners join the comparison")
     args = parser.parse_args()
     try:
         if args.action == "campaign":
@@ -262,7 +266,7 @@ def main():
             if args.cbom and cbom is None:
                 raise ValueError("expected a CycloneDX catalog")
             seed = sealed_seed() if args.sealed else args.seed
-            manifest = generate(args.path, seed, args.suite, cbom=cbom)
+            manifest = generate(args.path, seed, args.suite, cbom=cbom, limit=args.limit)
             result = {"files": len(manifest["cases"])}
             result.update({"sealed": True} if args.sealed else {"seed": seed})
         elif args.action == "verify":

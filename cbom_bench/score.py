@@ -115,7 +115,7 @@ def score_registered(manifest, predictions):
                 wrong[role].isdisjoint(pair["paths"]) for pair in involved
             )
             if getattr(package, "UNIT", "file") == "project":
-                report.update(apps.breakdown(cases, files, role, package.VOCABULARY))
+                report.update(apps.breakdown(cases, files, role, package.VOCABULARY, getattr(package, "GROUPS", ())))
             roles[role] = report
     # A total over fewer roles would share a name with a different denominator.
     complete = len(claimed) == len(package.ROLES)

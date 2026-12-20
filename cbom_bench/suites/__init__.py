@@ -15,6 +15,7 @@ PACKAGES = {
     "python-hash-libraries-v1": "libraries",
     "python-apps-v1": "pyapps",
     "python-apps-hard-v1": "pyhard",
+    "python-repo-v1": "pyrepo",
     "javascript-apps-v1": "jsapps",
     "java-apps-v1": "javaapps",
 }

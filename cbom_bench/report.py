@@ -17,17 +17,34 @@ def display(algorithm):
     return algorithm.upper().replace("_", "-")
 
 
-def read_source(path):
-    """One file, or every file of a project under its own path."""
-    if path.is_dir():
-        return apps.source(
-            {
-                file.relative_to(path).as_posix(): file.read_text()
-                for file in sorted(path.rglob("*"))
-                if file.is_file()
-            }
-        )
-    return path.read_text()
+SHOWN = 12_000  # characters of one repository component that a page carries whole
+
+
+def read_source(path, case=None, vocabulary=(), most=None):
+    """One file, or the files of a case under their own paths.
+
+    A project case lists its files in the manifest, by their path inside the
+    project directory. With ``most``, a case longer than that keeps its first
+    file and every file that spells an algorithm, and says how many it leaves out.
+    """
+    if not path.is_dir() and case is None:
+        return path.read_text()
+    if case is None or "files" not in case:
+        names = [file.relative_to(path).as_posix() for file in sorted(path.rglob("*")) if file.is_file()]
+    else:
+        names = sorted(case["files"])
+    texts = {name: (path / name).read_text() for name in names}
+    if most is not None and sum(map(len, texts.values())) > most:
+        first = min(texts, key=lambda name: (name.count("/"), name))
+        kept = {
+            name: text for name, text in texts.items()
+            if name == first or apps.named(text) & set(vocabulary)
+        }
+        left = len(texts) - len(kept)
+        if left:
+            note = f"{left} more files of this case spell no algorithm name and are not shown here.\n"
+            return apps.source(kept) + f"{'=' * 8} not shown\n{note}"
+    return apps.source(texts)
 
 
 def report_runs(root, runs, output, reference=None, *, purpose=None):
@@ -49,6 +66,7 @@ def report_runs(root, runs, output, reference=None, *, purpose=None):
         )
 
     cases = []
+    unit = getattr(package, "UNIT", "file") == "project"
     for path, case in manifest["cases"].items():
         shown = case
         if package:
@@ -59,7 +77,12 @@ def report_runs(root, runs, output, reference=None, *, purpose=None):
             {
                 **shown,
                 "path": path,
-                "source": read_source(root / "sources" / path),
+                "source": read_source(
+                    root / "sources" / (path.partition("/")[0] if unit else path),
+                    case if unit else None, package.VOCABULARY if package else (),
+                    # A repository can hold thousands of files. The earlier suites are shown whole.
+                    SHOWN if hasattr(package, "split") else None,
+                ),
                 "claims": [
                     (submission["files"] if nested else submission)[path]
                     for submission in runs.values()
@@ -97,7 +120,8 @@ def report_runs(root, runs, output, reference=None, *, purpose=None):
             # A project stands under each of its traits. One column per form would be hundreds.
             held = {trait for case in manifest["cases"].values() for trait in case["form"].split("+")}
             data["unit"] = "project"
-            data["traits"] = {trait: apps.TRAIT_TITLES[trait] for trait in apps.TRAITS if trait in held}
+            titles = getattr(package, "TRAIT_TITLES", apps.TRAIT_TITLES)
+            data["traits"] = {trait: titles[trait] for trait in getattr(package, "TRAITS", apps.TRAITS) if trait in held}
     # Keep even user-supplied labels inert inside the script element.
     payload = json.dumps(data, ensure_ascii=True).replace("<", "\\u003c")
     template = files("cbom_bench").joinpath("explorer.html").read_text(encoding="utf-8")

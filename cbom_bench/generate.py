@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from inspect import signature
 from pathlib import Path
 
 from . import ROLES, SUITES, USAGE, apps, suites
@@ -38,24 +39,41 @@ def render(form, name, other, symbol):
     return programs[form]
 
 
-def generate(root: Path, seed: int, suite=USAGE, *, cbom=None):
+def generate(root: Path, seed: int, suite=USAGE, *, cbom=None, limit=None):
+    """Write the sources and the manifest. ``limit`` keeps the first projects, in whole twin pairs."""
     if suite not in SUITES:
         raise ValueError("unknown suite")
     names = HASH_IDS if cbom is None else catalog_ids(cbom)
-    built = suites.part(suite, "generate").build(seed) if suites.load(suite) else {}
+    package = suites.load(suite)
+    if limit is not None and (
+        getattr(package, "UNIT", "file") != "project" or type(limit) is not int or limit < 2 or limit % 2
+    ):
+        raise ValueError("a limit is a number of projects in whole twin pairs, for a project suite")
+    build = suites.part(suite, "generate").build if package else None
+    # A suite that can render a sample alone is not asked for the rest.
+    sample = {"limit": limit} if limit and "limit" in signature(build).parameters else {}
+    built = build(seed, **sample) if package else {}
     sources = root / "sources"
     root.mkdir(parents=True, exist_ok=False)
     sources.mkdir()
     cases = {}
-    if getattr(suites.load(suite), "UNIT", "file") == "project":
+    if getattr(package, "UNIT", "file") == "project":
         # One case per project directory. Its digest covers every file in it.
         for project, (files, intent) in built.items():
+            if limit and min(part["index"] for part in (intent.values() if hasattr(package, "split") else [intent])) >= limit:
+                continue
             digests = {}
             for inside, source in files.items():
                 file = sources / project / inside
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_bytes(source)
                 digests[inside] = hashlib.sha256(source).hexdigest()
+            if hasattr(package, "split"):
+                # A suite that scores parts of a project states the intent of each part.
+                parts = package.split({f"{project}/{inside}": value for inside, value in digests.items()})
+                for key, held in parts.items():
+                    cases[key] = {"sha256": apps.digest(held), "files": held, **intent[key.partition("/")[2]]}
+                continue
             cases[project] = {"sha256": apps.digest(digests), "files": digests, **intent}
         built = {}
     for path, (source, intent) in built.items():

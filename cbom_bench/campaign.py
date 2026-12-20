@@ -36,7 +36,7 @@ from . import apps, suites
 from .generate import generate
 from .inputs import source_files
 from .verify import require, verified_manifest
-from .workflow import execute, load_adapter
+from .workflow import execute, load_adapter, reported
 
 PLAN = "campaign.json"
 NAME = r"[a-z0-9][a-z0-9.-]{0,39}"
@@ -89,15 +89,7 @@ def freeze(directory, suite):
     if root.exists():
         shutil.rmtree(root)
     root.parent.mkdir(parents=True, exist_ok=True)
-    generate(root, suite["seed"], suite["id"])
-    limit = suite.get("limit")
-    if limit:
-        manifest = json.loads((root / "manifest.json").read_text())
-        keep = {name for name, case in manifest["cases"].items() if case["index"] < limit}
-        for name in set(manifest["cases"]) - keep:
-            shutil.rmtree(root / "sources" / name)
-        manifest["cases"] = {name: manifest["cases"][name] for name in sorted(keep)}
-        (root / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    generate(root, suite["seed"], suite["id"], limit=suite.get("limit") or None)
     manifest = verified_manifest(root)
     return {
         **suite,
@@ -333,7 +325,8 @@ def told(scanner, cell, record):
     module = load_adapter(scanner["adapter"])
     if isinstance(identity, dict) and hasattr(module, "reported"):
         try:
-            return {**identity, "reported": module.reported(cell / "raw")}
+            projects = json.loads(json.dumps(record.get("projects") or {}))
+            return {**identity, "reported": reported(module, cell / "raw", projects)}
         except (OSError, ValueError, KeyError, TypeError):
             pass
     return identity
@@ -345,8 +338,45 @@ def elapsed(record):
     return (finished - started).total_seconds()
 
 
+def spent(project):
+    """Seconds one repository took: on the wall clock, or as the tool recorded them for an answer it replayed.
+
+    None when the answer came from the cache and no time was kept with it.
+    """
+    told = project.get("reported") or {}
+    if not told.get("cached"):
+        return project["seconds"]
+    seconds = told.get("seconds")
+    return seconds if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) else None
+
+
 def summarize(directory):
     """Every completed cell's numbers, and how many of each scanner's scored answers moved between repeats."""
+    from statistics import mean, median
+
+    def effort(projects):
+        """Wall times and reported amounts per repository, grouped by file count."""
+        sizes, result = {}, {}
+        for project in projects.values():
+            sizes.setdefault(f"{project['files']} files", []).append(project)
+        for label, rows in sizes.items():
+            reports = [row.get("reported") or {} for row in rows]
+            seconds = [spent(row) for row in rows]
+            group = {"projects": len(rows)}
+            if None in seconds:
+                # An answer replayed from the cache, with nothing to say how long it once took.
+                group["cached"] = True
+                seconds = [row["seconds"] for row in rows]
+            group.update(seconds=sum(seconds), seconds_median=median(seconds))
+            for key in ("cost_usd", "input_tokens", "output_tokens"):
+                # A missing price is not a free repository.
+                if key == "cost_usd" and any(report.get("unpriced") for report in reports):
+                    continue
+                if all(report.get(key) is not None for report in reports):
+                    group[key] = mean(report[key] for report in reports)
+            result[label] = group
+        return result
+
     directory = Path(directory)
     plan = read(directory)
     result = {"repeats": plan["repeats"], "suites": {}, "scanners": [scanner["name"] for scanner in plan["scanners"]], "cells": {}}
@@ -363,6 +393,15 @@ def summarize(directory):
             "title": package.TITLE, "cases": len(manifest["cases"]), "seed": suite["seed"], "seeds": [suite["seed"]],
             "pairs": len(manifest["cases"]) // 2, "traits": traits,
         }
+        groups = getattr(package, "GROUPS", ())
+        if groups:
+            info = result["suites"][suite["id"]]
+            cases = manifest["cases"].values()
+            projects = {label: len({case["index"] for case in cases if case["group"] == label}) for label in groups}
+            info["groups"] = [label for label in groups if projects[label]]
+            info["projects"] = projects
+            info["pairs"] = len({case["pair"] for case in cases})
+            info["cases_by_seed"] = {str(suite["seed"]): len(cases)}
         for scanner in plan["scanners"]:
             if not applies(scanner, suite):
                 continue
@@ -375,8 +414,15 @@ def summarize(directory):
                 score = json.loads((cell / "score.json").read_text())
                 record = json.loads((cell / "attempt.json").read_text())
                 claims = json.loads((cell / "claims.json").read_text())
+                # A newer adapter can recover request times from historical logs.
+                # Only enable the new columns when an attempt recorded them itself.
+                original = (record.get("scanner") or {}).get("reported") or {}
+                if any(original.get(key) is not None for key in ("seconds_median", "seconds_p95")):
+                    result["request_times"] = True
                 row = {"repeat": repeat, "seed": suite["seed"], "started": record["started"], "finished": record["finished"],
                        "seconds": elapsed(record), "scanner": told(scanner, cell, record), "roles": {}}
+                if groups:
+                    row["effort"] = effort(record.get("projects", {}))
                 machine = json.dumps(
                     {key: value for key, value in record["environment"].items() if key not in ("load", "gpu_load", "python")},
                     sort_keys=True,
@@ -388,6 +434,8 @@ def summarize(directory):
                         "f1": f1(numbers["precision"], numbers["recall"]),
                         "traits": numbers["traits"],
                     }
+                    if groups:
+                        row["roles"][role]["groups"] = numbers["groups"]
                     for project, claim in claims["files"].items():
                         unknown = manifest["cases"][project].get("unknown", {}).get(role, ())
                         for algorithm in set(claim[role]) - set(unknown):
@@ -418,10 +466,19 @@ def combine(summaries):
     machines = {json.dumps({k: v for k, v in machine.items() if k != "runs"}, sort_keys=True): machine["runs"]
                 for machine in result.get("machines", [])}
     for other in summaries[1:]:
+        if other.get("request_times"):
+            result["request_times"] = True
         for suite_id, suite in other["suites"].items():
             mine = result["suites"].get(suite_id)
             require(mine is not None and set(other["suites"]) == set(result["suites"]), "campaigns to combine must hold the same suites")
-            require(mine["cases"] == suite["cases"], f"{suite_id} has another size in one of the campaigns")
+            # Equal numbers of repositories can contain different numbers of components.
+            if "groups" in mine:
+                require(mine["projects"] == suite.get("projects"), f"{suite_id} has another size in one of the campaigns")
+                mine["cases_by_seed"].update(suite["cases_by_seed"])
+                for trait, count in suite["traits"].items():
+                    mine["traits"][trait] = mine["traits"].get(trait, 0) + count
+            else:
+                require(mine["cases"] == suite["cases"], f"{suite_id} has another size in one of the campaigns")
             require(not set(mine["seeds"]) & set(suite["seeds"]), f"{suite_id} is frozen at seed {suite['seed']} in two campaigns")
             mine["seeds"] = sorted(mine["seeds"] + suite["seeds"])
         result["scanners"] += [name for name in other["scanners"] if name not in result["scanners"]]
@@ -466,6 +523,13 @@ def main(args):
         summary = summarize(args.path)
         write(Path(args.path) / "summary.json", summary)
         print(Path(args.path) / "summary.json")
+    elif args.step == "frontier":
+        from .frontier import frontier, text
+
+        plan = read(args.path)
+        for suite in plan["suites"]:
+            if not args.only_suite or suite["id"] in args.only_suite:
+                print(text(frontier([args.path, *(args.also or ())], suite["id"])))
     elif args.step == "report":
         from .league import page
 

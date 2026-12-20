@@ -15,7 +15,7 @@ from unittest.mock import patch
 from cbom_bench import apps, campaign, league
 from cbom_bench.inputs import digests, inventory, read_json, source_files
 from cbom_bench.report import report
-from cbom_bench.suites import jsapps, pyapps
+from cbom_bench.suites import jsapps, pyapps, pyrepo
 from cbom_bench.verify import verified_manifest
 
 SUITE = {"id": pyapps.ID, "seed": 42, "limit": 8}
@@ -30,7 +30,7 @@ def identity(**options):
 
 def adapter(output, cache, repeat, entry, mode="alternate"):
     def scan(directory):
-        assert entry == "app.py"
+        assert entry in ("app.py", "main.py")
         assert list(directory.parent.iterdir()) == [directory]
         if mode == "exit":
             raise SystemExit(0)
@@ -225,6 +225,90 @@ class Campaign(unittest.TestCase):
         self.assertEqual(self.cli("run", "--only-suite", "another-suite").stdout.splitlines()[0], "0 cells to do")
         self.assertEqual(campaign.status(self.root)["scanners"]["keywords"][pyapps.ID]["pending"], 1)
         self.assertEqual(self.run_cells(suites_only=(pyapps.ID,)), ([key], []))
+
+    def repositories(self, seed, *scanners, limit=4):
+        root = self.root.with_name(f"repo-{seed}")
+        suite = {"id": pyrepo.ID, "seed": seed, "limit": limit}
+        campaign.init(root, {**plan(*scanners), "suites": [suite]})
+        for scanner in scanners:
+            self.assertEqual(campaign.run_cell(root, pyrepo.ID, scanner["name"], 1), "completed")
+        return root
+
+    def test_group_scores_and_invocations(self):
+        root = self.repositories(42, KEYWORDS, limit=82)
+        cell = campaign.place(root, pyrepo.ID, "keywords", 1)
+        attempt = read_json(cell / "attempt.json")
+        for project in attempt["projects"].values():
+            project["seconds"] = 0.002
+        large = [row for row in attempt["projects"].values() if row["files"] == 100]
+        for index, row in enumerate(large, 1):
+            row.update(seconds=index, reported={"cost_usd": index / 10, "input_tokens": 20 * index,
+                                                "output_tokens": 4, "seconds_median": 0.5, "seconds_p95": 1})
+        campaign.write(cell / "attempt.json", attempt)
+        summary = campaign.summarize(root)
+        suite = summary["suites"][pyrepo.ID]
+        self.assertEqual(suite["pairs"], 41)
+        self.assertEqual(suite["groups"], ["10 files", "100 files"])
+        run, = summary["cells"][f"{pyrepo.ID}/keywords"]["runs"]
+        groups = run["roles"]["present"]["groups"]
+        self.assertEqual(groups, read_json(cell / "score.json")["roles"]["present"]["groups"])
+        self.assertGreater(groups["10 files"]["traits"]["depth-1"]["positives"], 0)
+        self.assertEqual(run["effort"]["10 files"]["projects"], 80)
+        self.assertNotIn("cost_usd", run["effort"]["10 files"])
+        hundred = run["effort"]["100 files"]
+        self.assertEqual((hundred["projects"], hundred["seconds"], hundred["seconds_median"]), (2, 3, 1.5))
+        self.assertAlmostEqual(hundred["cost_usd"], 0.15)
+        self.assertEqual((hundred["input_tokens"], hundred["output_tokens"]), (30, 4))
+        html = league.page(summary)
+        for phrase in ("Precision", "Recall", "False claims per repository", "Repositories entirely right",
+                       "Median time · log scale", "2 ms", "1.5 s", "$0.15", "Recall by dependency depth",
+                       "Depth 5", "73 positives", "82 repositories in 41 twin pairs", escape(KEYWORDS["label"])):
+            self.assertIn(phrase, html)
+        for absent in ("1000 files", "Median request", "95th percentile request", "<details", KEYWORDS["label"]):
+            self.assertNotIn(absent, html)
+        del large[0]["reported"]["cost_usd"]
+        campaign.write(cell / "attempt.json", attempt)
+        self.assertNotIn("Mean cost", league.page(campaign.summarize(root)))
+
+    def test_combine_repository_seeds_of_different_component_counts(self):
+        first, second = [campaign.summarize(self.repositories(seed, PROBE, KEYWORDS)) for seed in (42, 43)]
+        both = campaign.combine([first, second])
+        suite = both["suites"][pyrepo.ID]
+        self.assertEqual(suite["seeds"], [42, 43])
+        self.assertEqual(suite["cases_by_seed"], {"42": 22, "43": 20})
+        cell = both["cells"][f"{pyrepo.ID}/probe"]
+        self.assertEqual([run["seed"] for run in cell["runs"]], [42, 43])
+        exact = [run["roles"]["uses"]["groups"]["10 files"]["exact"] for run in cell["runs"]]
+        self.assertEqual(league.exact(cell, "uses", 22)[0], (exact[0] / 22 + exact[1] / 20) / 2)
+        html = league.page(both)
+        self.assertIn("42 components", html)
+        self.assertEqual(html.count(">Precision<"), 2)
+        self.assertIn("2 seeds: 42, 43", html)
+        self.assertIn('class="range"', html)
+        self.assertIn('Alternating answers <small>uses</small>', html)
+        self.assertIn(escape(KEYWORDS["label"]) + ' <small>present</small>', html)
+        second["suites"][pyrepo.ID]["projects"]["10 files"] += 2
+        with self.assertRaisesRegex(ValueError, "another size"):
+            campaign.combine([first, second])
+
+    def test_application_page_and_request_times(self):
+        role = {"exact_files": 4, "pairs_correct": 1, "pairs_total": 4}
+        run = {"seed": 42, "seconds": 4, "scanner": {}, "roles": {"present": role}}
+        cell = {"suite": pyapps.ID, "scanner": "keys", "label": "Keys", "planned": 1, "completed": 1,
+                "runs": [run], "moved": {}}
+        suite = {"title": "Apps", "cases": 8, "pairs": 4, "seed": 42, "traits": {}}
+        summary = {"suites": {pyapps.ID: suite}, "cells": {f"{pyapps.ID}/keys": cell}, "scanners": ["keys"]}
+        # The full offline page before grouped suites were introduced.
+        self.assertEqual(hashlib.sha256(league.page(summary).encode()).hexdigest(),
+                         "9770d49f68770e962f6bda258b768149f9a4228f35b277ffc6cc46d232dbc727")
+        campaign.run_cell(self.root, pyapps.ID, "keywords", 1)
+        path = campaign.place(self.root, pyapps.ID, "keywords", 1) / "attempt.json"
+        attempt = read_json(path)
+        attempt["scanner"]["reported"] = {"seconds_median": 0.24, "seconds_p95": 1.25, "cost_usd": 0}
+        campaign.write(path, attempt)
+        html = league.page(campaign.summarize(self.root))
+        for phrase in ("Median request", "95th percentile request", "240 ms", "1.25 s", "$0.00", "token counts"):
+            self.assertIn(phrase, html)
 
     def test_filtered_run_and_report(self):
         campaign.init(self.root, plan(KEYWORDS, PROBE, repeats=2))

@@ -181,8 +181,9 @@ def verify_projects(manifest, package, files):
     extensions = tuple(package.EXTENSIONS)
     require(all(path.endswith(extensions) for path in files), "unexpected input")
     projects = apps.split(files)
-    require(isinstance(cases, dict) and set(cases) == set(projects), "source set mismatch")
-    for project, inside in projects.items():
+    parts = apps.units(package)(files)
+    require(isinstance(cases, dict) and set(cases) == set(parts), "source set mismatch")
+    for project, inside in parts.items():
         case = cases[project]
         digests = {path: hashlib.sha256(data).hexdigest() for path, data in inside.items()}
         require(
@@ -201,7 +202,9 @@ def verify_projects(manifest, package, files):
     require(set(observed) == set(cases), "incomplete suite")
     for project, case in cases.items():
         stated = {key: value for key, value in case.items() if key not in ("sha256", "files")}
-        apps.check_case(observed[project], package.VOCABULARY, package.ROLES)
+        apps.check_case(
+            observed[project], package.VOCABULARY, package.ROLES, getattr(package, "TRAITS", apps.TRAITS)
+        )
         for role in package.ROLES:
             require(observed[project][role] == stated.get(role), f"incorrect truth {project}")
         require(observed[project] == stated, f"invalid scenario {project}")

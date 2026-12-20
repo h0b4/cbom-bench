@@ -27,9 +27,10 @@ from .model import LIBRARIES, NAMES, OPAQUE, PLAIN, TABLE, Spec
 DRIFT = 24  # changed lines a twin may differ by
 
 
-def tokens(text):
+def tokens(text, tree=None):
     """Comments, string literals and identifiers of one module."""
-    tree = ast.parse(text)
+    if tree is None:
+        tree = ast.parse(text)
     comments = [
         token.string
         for token in tokenize.generate_tokens(io.StringIO(text).readline)
@@ -66,6 +67,7 @@ class Static:
 
     def __init__(self, interpreter):
         self.trees = interpreter.trees
+        self.roots = interpreter.roots
         self.executed = interpreter.executed
         self.bindings = {name: self.bind(name) for name in self.trees}
         self.used, self.sites, self.libraries, self.flows = set(), [], set(), False
@@ -81,8 +83,12 @@ class Static:
         parts = parts[: len(parts) - (node.level - 1)]
         return ".".join(parts + ([node.module] if node.module else []))
 
+    def import_name(self, module, dotted):
+        """By default all files share the same import roots."""
+        return dotted
+
     def target(self, dotted):
-        if dotted.split(".")[0] in {key.split(".")[0] for key in self.trees}:
+        if dotted.split(".")[0] in self.roots:
             require(dotted in self.trees, f"import resolves nowhere {dotted}")
             return ("module", dotted)
         if dotted in TABLE:
@@ -100,13 +106,14 @@ class Static:
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
+                    dotted = self.import_name(name, alias.name)
                     if alias.asname:
-                        add(alias.asname, self.target(alias.name))
+                        add(alias.asname, self.target(dotted))
                     else:
-                        self.target(alias.name)
-                        add(alias.name.split(".")[0], self.target(alias.name.split(".")[0]))
+                        self.target(dotted)
+                        add(alias.name.split(".")[0], self.target(dotted.split(".")[0]))
             elif isinstance(node, ast.ImportFrom):
-                source = self.absolute(name, node)
+                source = self.import_name(name, self.absolute(name, node))
                 for alias in node.names:
                     if source and f"{source}.{alias.name}" in self.trees:
                         value = ("module", f"{source}.{alias.name}")
@@ -140,8 +147,11 @@ class Static:
 
     def follow(self, value):
         """A binding to its library entry, or None for something the project defines."""
+        seen = set()
         while value is not None and value[0] == "member":
             _, module, name = value
+            require(value not in seen, f"circular import binding {module}.{name}")
+            seen.add(value)
             self.used.add((module, name))
             value = self.bindings[module].get(name)
         return value
@@ -244,11 +254,11 @@ class Static:
                     break
         return kind
 
-    def unused(self):
+    def unused(self, modules=None):
         """Ids that an import binds and no code refers to."""
         found = set()
-        for module, bindings in self.bindings.items():
-            for name, value in bindings.items():
+        for module in self.bindings if modules is None else modules:
+            for name, value in self.bindings[module].items():
                 if (module, name) not in self.used and value[0] == "api":
                     spec = value[1]
                     if isinstance(spec, Spec) and spec.kind in ("op", "desc", "ns", "const"):

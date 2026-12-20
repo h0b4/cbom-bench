@@ -59,7 +59,32 @@ def hints(suite):
         "roles": tuple(package.ROLES if package else ("uses",)),
         "extensions": tuple(getattr(package, "EXTENSIONS", (".py",))),
         "entry": getattr(package, "ENTRY", None),
+        # How a project divides into the cases that are scored, where it does.
+        "split": getattr(package, "split", None),
     }
+
+
+ONE = ("_median", "_p95")
+
+
+def reported(module, raw, projects=None):
+    """What the tool said about its own work, or None when its adapter reads nothing of the kind.
+
+    Where every project was one invocation, each project's report is added to
+    ``projects`` and the attempt gets their sum. A figure that describes one
+    request, such as a median, has no sum and stays with its project.
+    """
+    if not hasattr(module, "reported"):
+        return None
+    if not projects:
+        return module.reported(raw)
+    total = {}
+    for project, row in projects.items():
+        row["reported"] = module.reported(raw / project)
+        for key, value in row["reported"].items():
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and not key.endswith(ONE):
+                total[key] = total.get(key, 0) + value
+    return {key: round(value, 6) if isinstance(value, float) else value for key, value in total.items()}
 
 
 def execute(root, suite, module, options, directory, label, repeat, planned, manifest=None, extra=None):
@@ -86,13 +111,27 @@ def execute(root, suite, module, options, directory, label, repeat, planned, man
                 if key in accepted
             },
         }
-        claims = scan(
-            root / "sources", module.adapter(directory / "raw", **factory), suite
-        )
+        timings = {}
+        if getattr(suites.load(suite), "INVOCATION", "suite") == "project":
+            # A repository is one invocation with its own raw output, so its time and cost are its own.
+            def each(project):
+                (directory / "raw" / project).mkdir()
+                return module.adapter(directory / "raw" / project, **factory)
+
+            # Only an adapter that says its work is waiting on a service has projects overlap.
+            jobs = int(options.get("jobs", 1)) if getattr(module, "CONCURRENT", False) else 1
+            claims = scan(root / "sources", None, suite, each=each, timings=timings, jobs=jobs)
+        else:
+            claims = scan(
+                root / "sources", module.adapter(directory / "raw", **factory), suite
+            )
         rows = claims["files"] if "files" in claims and "suite" in claims else claims
         record["inputs"] = inventory({path: row["sha256"] for path, row in rows.items()})
-        if hasattr(module, "reported"):
-            record["scanner"]["reported"] = module.reported(directory / "raw")
+        if timings:
+            record["projects"] = timings
+        told = reported(module, directory / "raw", timings)
+        if told is not None:
+            record["scanner"]["reported"] = told
         name = label or f"{module.NAME} {record['scanner'].get('version', '')}".strip()
         metrics = save(root, directory, claims, name, module.CLAIMS, manifest)
     except BaseException as exc:

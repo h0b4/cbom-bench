@@ -216,16 +216,26 @@ def split(files):
     return projects
 
 
-def fold(rows, digests, roles):
-    """One row per project: its digest and the union of its files' claims."""
+def units(package):
+    """How a suite groups files into cases: by project, or as its ``split`` says."""
+    return getattr(package, "split", split)
+
+
+def fold(rows, digests, roles, split=split):
+    """One row per case: its digest and the union of its files' claims.
+
+    A case is a project directory, or a part of one that a suite's own
+    ``split`` names ``<project>/<part>`` with paths inside the project.
+    """
     folded = {}
-    for project, files in split(digests).items():
+    for case, files in split(digests).items():
+        project = case.partition("/")[0]
         row = {"sha256": digest(files)}
         for role in roles:
             row[role] = sorted(
                 {claim for inside in files for claim in rows[f"{project}/{inside}"][role]}
             )
-        folded[project] = row
+        folded[case] = row
     return folded
 
 
@@ -237,8 +247,9 @@ def source(files):
     )
 
 
-def check_case(case, vocabulary, roles=ROLES):
+def check_case(case, vocabulary, roles=ROLES, traits=TRAITS):
     """The shape every project case must have, whichever language wrote it."""
+    allowed = set(traits)
     names = set(vocabulary)
 
     def ids(value):
@@ -250,17 +261,17 @@ def check_case(case, vocabulary, roles=ROLES):
 
     if not isinstance(case, dict) or not all(ids(case.get(role)) for role in roles):
         raise ValueError("invalid case")
-    unknown, traits = case.get("unknown"), case.get("traits")
+    unknown, held = case.get("unknown"), case.get("traits")
     if (
         not isinstance(unknown, dict)
         or set(unknown) != set(roles)
         or not all(ids(value) for value in unknown.values())
-        or not isinstance(traits, dict)
-        or not set(traits) <= names
+        or not isinstance(held, dict)
+        or not set(held) <= names
         or not all(
             isinstance(value, list) and value and value == sorted(set(value))
-            and set(value) <= set(TRAITS)
-            for value in traits.values()
+            and set(value) <= allowed
+            for value in held.values()
         )
         or not isinstance(case.get("group"), str)
         or not isinstance(case.get("form"), str)
@@ -275,33 +286,57 @@ def check_case(case, vocabulary, roles=ROLES):
     return case
 
 
-def breakdown(cases, predictions, role, vocabulary):
+def breakdown(cases, predictions, role, vocabulary, groups=()):
     """Decisions by trait and exact cases by form, for one role.
 
     A trait of an algorithm that the role holds counts toward recall. A trait
     of one it does not hold counts toward false claims. Unknowns count nowhere.
+
+    A suite whose cases fall into a few named ``groups``, such as repository
+    sizes, gets the same counts for each group, with the projects of the group
+    and how many of them had every one of their cases right.
     """
-    traits, forms = {}, {}
+    traits, forms, sized = {}, {}, {}
+    for name in groups:
+        sized[name] = {"cases": 0, "exact": 0, "tp": 0, "fp": 0, "fn": 0, "traits": {}, "projects": {}}
     for path, case in cases.items():
         skip = set(case.get("unknown", {}).get(role, ()))
         found, truth = set(predictions[path][role]) - skip, set(case[role])
         form = forms.setdefault(case["form"], {"cases": 0, "exact": 0})
         form["cases"] += 1
         form["exact"] += found == truth
+        group = sized.get(case["group"]) if groups else None
+        if groups and group is None:
+            raise ValueError(f"unexpected group {case['group']}")
+        if group:
+            group["cases"] += 1
+            group["exact"] += found == truth
+            group["tp"] += len(found & truth)
+            group["fp"] += len(found - truth)
+            group["fn"] += len(truth - found)
+            project = path.partition("/")[0]
+            group["projects"][project] = group["projects"].get(project, True) and found == truth
         for algorithm, names in case.get("traits", {}).items():
             if algorithm in skip or algorithm not in vocabulary:
                 continue
             for name in names:
-                row = traits.setdefault(
-                    name, {"positives": 0, "found": 0, "negatives": 0, "claimed": 0}
-                )
-                if algorithm in truth:
-                    row["positives"] += 1
-                    row["found"] += algorithm in found
-                else:
-                    row["negatives"] += 1
-                    row["claimed"] += algorithm in found
-    return {"traits": traits, "forms": forms}
+                for table in (traits, group["traits"]) if group else (traits,):
+                    row = table.setdefault(
+                        name, {"positives": 0, "found": 0, "negatives": 0, "claimed": 0}
+                    )
+                    if algorithm in truth:
+                        row["positives"] += 1
+                        row["found"] += algorithm in found
+                    else:
+                        row["negatives"] += 1
+                        row["claimed"] += algorithm in found
+    result = {"traits": traits, "forms": forms}
+    if groups:
+        for group in sized.values():
+            exact = group.pop("projects")
+            group.update(projects=len(exact), projects_exact=sum(exact.values()))
+        result["groups"] = sized
+    return result
 
 
 def form(traits):

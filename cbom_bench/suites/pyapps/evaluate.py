@@ -244,16 +244,20 @@ def ids_of(value, depth=0):
 
 
 class Interpreter:
-    def __init__(self, files, entry):
+    def __init__(self, files, entry, *, names=None, limit=LIMIT):
         require(entry in files, "missing entry point")
         self.trees = {}
         for path, text in files.items():
             tree = ast.parse(text)
             compile(tree, path, "exec")
-            self.trees[module_name(path)] = (path, tree)
+            name = module_name(path) if names is None else names[path]
+            self.trees[name] = (path, tree)
+        self.roots = {name.partition(".")[0] for name in self.trees}
+        self.limit = limit
         self.entry = entry
         self.modules, self.loading = {}, []
         self.events, self.executed, self.dynamic = [], set(), set()
+        self.dynamic_sites = {}
         self.stack, self.steps = [], 0
         self.frame = None
 
@@ -286,7 +290,7 @@ class Interpreter:
     def load(self, name):
         """A project module wins over a library of the same name, as it does at run time."""
         root = name.split(".")[0]
-        if root in {key.split(".")[0] for key in self.trees}:
+        if root in self.roots:
             require(name in self.trees, f"import resolves nowhere {name}")
             for cut in range(1, name.count(".") + 1):
                 parent = ".".join(name.split(".")[:cut])
@@ -354,7 +358,7 @@ class Interpreter:
 
     def statement(self, node, module, scopes):
         self.steps += 1
-        require(self.steps < LIMIT, "evaluation does not terminate")
+        require(self.steps < self.limit, "evaluation does not terminate")
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             self.import_(node, module, scopes)
         elif isinstance(node, ast.Assign):
@@ -404,7 +408,7 @@ class Interpreter:
         elif isinstance(node, ast.While):
             while self.truth(self.eval(node.test, module, scopes)):
                 self.steps += 1
-                require(self.steps < LIMIT, "evaluation does not terminate")
+                require(self.steps < self.limit, "evaluation does not terminate")
                 try:
                     self.block(node.body, module, scopes)
                 except _Break:
@@ -510,7 +514,7 @@ class Interpreter:
 
     def eval(self, node, module, scopes):
         self.steps += 1
-        require(self.steps < LIMIT, "evaluation does not terminate")
+        require(self.steps < self.limit, "evaluation does not terminate")
         if isinstance(node, ast.Constant):
             return node.value
         if isinstance(node, ast.Name):
@@ -744,7 +748,7 @@ class Interpreter:
         if isinstance(function, Opaque):
             return OPAQUE_VALUE
         if isinstance(function, Special):
-            return self.special(function.name, args, kwargs)
+            return self.special(function.name, args, kwargs, site)
         require(callable(function), "call of a value that is not callable")
         require(
             function in BUILTINS.values()
@@ -761,7 +765,7 @@ class Interpreter:
                 return OPAQUE_VALUE
             raise Unsupported(f"fixture raises {type(error).__name__}") from None
 
-    def special(self, function, args, kwargs):
+    def special(self, function, args, kwargs, site=None):
         require(not kwargs or function in ("print", "partial"), "unsupported keyword")
         if function == "error":
             return OPAQUE_VALUE
@@ -792,7 +796,10 @@ class Interpreter:
                     not (isinstance(value, Api) and value.spec.kind == "op" and value.spec.name),
                     "by-name constructor reached through getattr",
                 )
-                self.dynamic.update(ids_of(value))
+                ids = ids_of(value)
+                self.dynamic.update(ids)
+                if site is not None and ids:
+                    self.dynamic_sites.setdefault(site, set()).update(ids)
             return True if function == "hasattr" else value
         if function == "isinstance":
             require(len(args) == 2)
