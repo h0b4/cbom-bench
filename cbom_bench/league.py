@@ -9,13 +9,29 @@ completed repeats than planned says so beside its name. The look follows
 import math
 from html import escape
 
-from . import apps
+from . import apps, navigation
 from .suites import load as load_suite
 
 ROLE_TITLES = {
     "present": ("What the code holds", "An algorithm named to a cryptographic library by live code, run or not."),
     "uses": ("What the entry point runs", "An algorithm actually invoked when the application starts."),
 }
+
+def seed_note(seeds):
+    """What the small print under a scanner's name counts."""
+    if len(seeds) < 2:
+        return ""
+    return (f" A seed is one freshly generated set of programs, and “1 of {len(seeds)} seeds” means a scanner saw only one "
+            f"of the {len(seeds)} sets. A count of runs is how many of the planned repeats finished.")
+
+
+REPOSITORY_MEANINGS = {
+    "present": "An algorithm named by live code in the application or a dependency, run or not.",
+    "uses": "An algorithm actually invoked when the repository starts.",
+}
+
+# What a scanner's recall by depth is judged on.
+BASIS = {"present": "by presence", "uses": "by execution"}
 
 # The colours and type of explorer.html. Keep the two in step.
 STYLE = """
@@ -138,6 +154,15 @@ def series(items):
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
+def absence(labels, one, many, listed):
+    """Who has nothing to show. Names that hold a comma follow a colon instead of leading the sentence."""
+    if not labels:
+        return ""
+    if len(labels) > 1 and any("," in label for label in labels):
+        return f"{listed}: {escape(series(labels))}."
+    return f"{escape(series(labels))} {one if len(labels) == 1 else many}."
+
+
 def seed_list(seeds):
     """``seed 42``, ``2 seeds: 42, 43`` or, for a long unbroken run, ``20 seeds: 42–61``."""
     seeds = sorted(seeds)
@@ -174,6 +199,25 @@ def bar_rows(rows):
         )
     out.append("</div>")
     return "".join(out)
+
+
+def overall_bars(rows):
+    """Best first. A scanner that skipped a suite answered other questions, so it is ranked apart."""
+    rows = sorted((row for row in rows if row["value"] is not None), key=lambda row: -row["value"])
+
+    def bars(some):
+        return bar_rows([(row["label"], row["gaps"], row["value"], None, None) for row in some])
+
+    whole, part = [row for row in rows if row["whole"]], [row for row in rows if not row["whole"]]
+    if not part:
+        return bars(whole)
+    split = '<p class="partial">Ran only some of the suites, so not directly comparable</p>' if whole else ""
+    return (bars(whole) if whole else "") + split + bars(part)
+
+
+def label_of(text, on=True):
+    """A cell's column title, for the phone layout of the site that has no header row."""
+    return f' data-label="{escape(text)}"' if on else ""
 
 
 def note(cell, seeds=()):
@@ -269,7 +313,7 @@ def verdict(summary):
     return " ".join(f"{title}: {who} the most applications exactly, {share}{short}." for title, who, share, short in found)
 
 
-def trait_cells(cell, role, order):
+def trait_cells(cell, role, order, titles=None):
     """Per trait, the share found of what is there or the share claimed of what is not."""
     totals = {}
     for run in cell["runs"]:
@@ -290,15 +334,17 @@ def trait_cells(cell, role, order):
         shade = f"color-mix(in srgb,var(--{kind}) {round(8 + 82 * share)}%,var(--card))"
         ink = "#fff" if share > 0.55 else "var(--ink)"
         what = "found" if kind == "ok" else "wrongly claimed"
+        extra = f' class="trait"{label_of(titles[trait])}' if titles else ""
         cells.append(
-            f'<td style="background:{shade};color:{ink}" title="{what} '
+            f'<td{extra} style="background:{shade};color:{ink}" title="{what} '
             f'{found if kind == "ok" else claimed:,} of {positives or negatives:,} over all runs">{percent(share, 0)}</td>'
         )
     return "".join(cells)
 
 
-def suite_table(cells, role, suite, package=apps):
+def suite_table(cells, role, suite, package=apps, labels=False):
     """One row per scanner that claims the role: exact applications, twin pairs, then every trait."""
+    cells = sorted(cells, key=lambda cell: -exact(cell, role, suite["cases"])[0])
     order = [trait for trait in package.TRAITS if suite["traits"].get(trait) and not trait.startswith("depth-")]
     positive = set(package.USED_TRAITS) | (set(package.LATENT_TRAITS) if role == "present" else set())
     there = [trait for trait in order if trait in positive]
@@ -313,12 +359,12 @@ def suite_table(cells, role, suite, package=apps):
     for cell in cells:
         gaps = note(cell, suite.get("seeds", ()))
         bars = "".join(
-            f'<td class="bar"><div class="mini">{track(value, low, high)}<span>{percent(value)}{ranged(low, high)}</span></div></td>'
-            for value, low, high in (exact(cell, role, suite["cases"]), twins(cell, role))
+            f'<td class="bar"{label_of(title, labels)}><div class="mini">{track(value, low, high)}<span>{percent(value)}{ranged(low, high)}</span></div></td>'
+            for title, (value, low, high) in (("Exact", exact(cell, role, suite["cases"])), ("Twin pairs", twins(cell, role)))
         )
         body.append(
             f'<tr><th scope="row" class="name">{escape(cell["label"])}{f"<small>{escape(gaps)}</small>" if gaps else ""}</th>'
-            f"{bars}{trait_cells(cell, role, there + absent)}</tr>"
+            f"{bars}{trait_cells(cell, role, there + absent, package.TRAIT_TITLES if labels else None)}</tr>"
         )
     return f'<div class="scroll"><table class="grid">{head}<tbody>{"".join(body)}</tbody></table></div>'
 
@@ -383,12 +429,12 @@ def size_chart(cells, groups, title, measure, kind="share", seeds=()):
         bars = []
         for group, (value, low, high) in zip(groups, values):
             if value is None:
-                bars.append("<td>–</td>")
+                bars.append(f"<td{label_of(size_label(group))}>–</td>")
                 continue
             number, first, last = [label(x, groups[group]) for x in (value, low, high)]
             limits = f"<small>{first}–{last}</small>" if first != last else ""
             bar = track(scale(value), scale(low), scale(high))
-            bars.append(f'<td class="bar"><div class="mini">{bar}<span>{number}{limits}</span></div></td>')
+            bars.append(f'<td class="bar"{label_of(size_label(group))}><div class="mini">{bar}<span>{number}{limits}</span></div></td>')
         gaps = note(cell, seeds)
         missing = f"<small>{escape(gaps)}</small>" if gaps else ""
         body.append(f'<tr><th scope="row" class="name">{escape(cell["label"])}{missing}</th>{"".join(bars)}</tr>')
@@ -426,13 +472,14 @@ def depth_table(cells, group):
     body = []
     for cell, role, points in rows:
         tiles = []
-        for same, (n, (value, low, high)) in zip(common, points):
+        for depth, (same, (n, (value, low, high))) in enumerate(zip(common, points)):
+            title = label_of(f"Depth {depth}" + (f", {sample_size(n)}" if same else ""))
             if not n:
-                tiles.append("<td>–</td>")
+                tiles.append(f"<td{title}>–</td>")
                 continue
             sample = "" if same else f"<small>{sample_size(n)}</small>"
-            tiles.append(f'<td style="--shade:{round(5 + 55 * value)}%">{percent(value)}{ranged(low, high)}{sample}</td>')
-        body.append(f'<tr><th scope="row" class="name">{escape(cell["label"])} <small>{role}</small></th>{"".join(tiles)}</tr>')
+            tiles.append(f'<td{title} style="--shade:{round(5 + 55 * value)}%">{percent(value)}{ranged(low, high)}{sample}</td>')
+        body.append(f'<tr><th scope="row" class="name">{escape(cell["label"])} <small>{BASIS[role]}</small></th>{"".join(tiles)}</tr>')
     return (
         '<div class="scroll"><table class="grid depth"><thead><tr>'
         + "".join(head) + '</tr></thead><tbody>' + "".join(body) + "</tbody></table></div>"
@@ -442,15 +489,30 @@ def depth_table(cells, group):
 SIZE_MEASURES = (
     ("Precision", "share", lambda g: ratio(g["tp"], g["tp"] + g["fp"])),
     ("Recall", "share", lambda g: ratio(g["tp"], g["tp"] + g["fn"])),
-    ("False claims per repository<br><small>Bar length uses log(1 + count)</small>", "false", lambda g: g["fp"] / g["projects"]),
+    ("False claims per repository<br><small>Fewer is better. Log scale.</small>", "false", lambda g: g["fp"] / g["projects"]),
     ("Repositories entirely right", "exact", lambda g: g["projects_exact"] / g["projects"]),
 )
+
+
+def balance(cell, role):
+    """Mean over sizes of the F1 score, which needs both precision and recall."""
+    def score(run):
+        groups = run["roles"][role]["groups"].values() if role in run["roles"] else ()
+        return mean([ratio(2 * g["tp"], 2 * g["tp"] + g["fp"] + g["fn"]) for g in groups])
+
+    return spread(cell["runs"], score)[0]
+
+
+def ranked(cells):
+    """One order for every chart of a repository card, so a scanner keeps its place."""
+    return sorted(cells, key=lambda cell: -max((balance(cell, role) or 0 for role in apps.ROLES
+                                               if role in cell["roles"]), default=0))
 
 
 def role_charts(suite, cells, role, only=()):
     """One chart per measure of a role, each with a column per repository size."""
     groups = {group: suite["projects"][group] for group in suite["groups"]}
-    scored = [cell for cell in cells if role in cell["roles"]]
+    scored = ranked(cell for cell in cells if role in cell["roles"])
     out = []
     for title, kind, measure in SIZE_MEASURES:
         if only and title not in only:
@@ -464,13 +526,15 @@ def role_charts(suite, cells, role, only=()):
     return "".join(out)
 
 
-def repository_charts(suite, cells):
+def repository_charts(suite, cells, anchor=lambda key, title: ""):
     """Compare like sizes first, then follow executed calls down the dependency chain."""
     groups = {group: suite["projects"][group] for group in suite["groups"]}
+    cells = ranked(cells)
     out = []
     for role in apps.ROLES:
         if any(role in cell["roles"] for cell in cells):
-            out.append(f"<h3>{ROLE_TITLES[role][0]}<small>{role}</small></h3>{role_charts(suite, cells, role)}")
+            attr = anchor(role, "Inventory" if role == "present" else "Execution")
+            out.append(f"<h3{attr}>{ROLE_TITLES[role][0]}<small>{REPOSITORY_MEANINGS[role]}</small></h3>{role_charts(suite, cells, role)}")
 
     def wall(run, group):
         effort = run["effort"].get(group, {})
@@ -480,9 +544,9 @@ def repository_charts(suite, cells):
     time = size_chart(cells, groups, "Median time · log scale", wall, "seconds")
     cost = size_chart(cells, groups, "Mean cost", lambda run, group: run["effort"].get(group, {}).get("cost_usd"), "cost")
     if time or cost:
-        out.append("<h3>Per repository</h3>" + time + cost)
+        out.append(f'<h3{anchor("effort", "Per repository")}>Per repository</h3>' + time + cost)
     if any(trait.startswith("depth-") for trait in suite["traits"]):
-        out.append('<h3>Recall by dependency depth<small>Depth 0 is first-party code. Depth 5 includes deeper calls.</small></h3>')
+        out.append(f'<h3{anchor("depth", "Dependency depth")}>Recall by dependency depth<small>Depth 0 is first-party code. Depth 5 includes deeper calls.</small></h3>')
         out.append('<p class="quiet">For executed calls, the share found in the right component. '
                    'Scanners that only claim presence get credit for finding the algorithm there.</p>')
         out.extend(depth_table(cells, group) for group in groups)
@@ -499,7 +563,48 @@ def reported(run):
     return (run["scanner"] or {}).get("reported") or {}
 
 
-def effort_table(summary):
+def repository_verdict(summary):
+    """Who gets whole repositories right at the largest size measured, and what the rest manage."""
+    found = []
+    for suite_id, suite in summary["suites"].items():
+        if "groups" not in suite:
+            continue
+        group = suite["groups"][-1]
+        total = suite["projects"][group]
+        rows = []
+        for cell in summary["cells"].values():
+            if cell["suite"] != suite_id or "present" not in cell["roles"]:
+                continue
+
+            def right(run):
+                if "present" in run["roles"]:
+                    row = run["roles"]["present"]["groups"][group]
+                    return row["projects_exact"] / row["projects"]
+
+            value = spread(cell["runs"], right)[0]
+            if value is not None:
+                name, _, how = cell["label"].partition(", ")
+                rows.append((value, f"{name} ({how})" if how else name))
+        if not rows:
+            continue
+        rows.sort(key=lambda row: -row[0])
+        best = rows[0][0]
+        if not best:
+            found.append(f"At {size_label(group)}, no scanner gets a repository entirely right.")
+            continue
+        leaders = [name for value, name in rows if value == best]
+        rest = [row for row in rows if row[0] < best]
+        text = (f"At {size_label(group)}, {series(leaders)} {'gets' if len(leaders) == 1 else 'get'} "
+                f"{count(best * total)} of {total} repositories entirely right.")
+        if rest and not rest[0][0]:
+            text += f" {rest[0][1]} gets none." if len(rest) == 1 else " No other scanner gets one."
+        elif rest:
+            text += f" {rest[0][1]} is next with {count(rest[0][0] * total)}."
+        found.append(text)
+    return " ".join(found)
+
+
+def effort_table(summary, anchor=lambda key, title: "", labels=False):
     """Wall time and tool reports. A request percentile belongs to one invocation."""
     suites, rows = summary["suites"], []
     grouped = any("groups" in suite for suite in suites.values())
@@ -532,6 +637,10 @@ def effort_table(summary):
         head.append("Cost per run" if grouped else "Cost per 1,000 applications")
     if has_repeats:
         head.append("Answers that changed between repeats")
+
+    def entry(title, value):
+        blank = ' class="none"' if labels and value == "–" else ""
+        return f"<td{blank}{label_of(title, labels)}>{value}</td>"
 
     for name in summary["scanners"]:
         cells = [cell for cell in summary["cells"].values() if cell["scanner"] == name and cell["runs"]]
@@ -566,7 +675,7 @@ def effort_table(summary):
             # Only two runs of one seed can disagree.
             moved = sum(sum(cell["moved"].values()) for cell in cells)
             values.append(f"{moved:,}" if any(repeated(cell) for cell in cells) else "–")
-        rows.append("<tr>" + "".join(f"<td>{value}</td>" for value in values) + "</tr>")
+        rows.append("<tr>" + "".join(entry(title, value) for title, value in zip(head, values)) + "</tr>")
     notes = ["Means over completed runs. Time is on the wall clock, shared with the other scanners."]
     if timings:
         notes.append("Request times average each run’s reported percentiles.")
@@ -580,7 +689,7 @@ def effort_table(summary):
         unit = "a case" if grouped else "an application"
         notes.append(f"An answer changed when a scanner claimed an algorithm for {unit} in some repeats of one seed and not in others.")
     return (
-        '<div class="card"><h2>What one run takes</h2><div class="scroll"><table class="numbers">'
+        f'<div class="card"{anchor("run", "Run details")}><h2>What one run takes</h2><div class="scroll"><table class="numbers">'
         + "<tr>" + "".join(f"<th>{title}</th>" for title in head) + "</tr>"
         + "".join(rows) + '</table></div><p class="quiet">' + " ".join(notes) + "</p></div>"
     )
@@ -607,64 +716,98 @@ def facts(summary):
     total = sum(sum(suite["cases_by_seed"].values()) if "groups" in suite else suite["cases"] * len(suite.get("seeds", [0]))
                 for suite in suites.values())
     done = sum(cell["completed"] for cell in cells.values())
+    # A scanner that never completed a run is named further down, and measured nothing.
+    ran = len({cell["scanner"] for cell in cells.values() if cell["runs"]})
     found = [f"{len(suites)} suites"] if len(suites) > 1 else []
     unit = "components" if all("groups" in suite for suite in suites.values()) else "cases" if grouped else "applications"
     found += [f"{total:,} {unit}"]
     if len(seeds) > 1:
         every = all(sorted(suite.get("seeds", [suite["seed"]])) == seeds for suite in suites.values())
         found.append(f"{len(seeds)} seeds, each a new draw of every suite" if every else f"{len(seeds)} seeds")
-    return found + [f"{len(summary['scanners'])} scanners", f"{done:,} scored runs"]
+    return found + [f"{ran} scanners", f"{done:,} scored runs"]
 
 
-def page(summary, home=None):
-    """The comparison page. ``home`` is the address of a front page that the name in the top bar opens."""
+def page(summary, home=None, *, plan=None, entry=None):
+    """Standalone reports keep their original layout. Site pages add links from the plan."""
     suites, cells = summary["suites"], summary["cells"]
     order, seeds = summary["scanners"], all_seeds(summary)
     grouped = any("groups" in suite for suite in suites.values())
     style = STYLE + REPOSITORY_STYLE if grouped else STYLE
     style += HOME_STYLE if home else ""
     brand = f'<a class="brand" href="{escape(home)}">CBOM Bench</a>' if home else '<div class="brand">CBOM Bench</div>'
+    header = (f'<nav>{brand}<div id="theme" role="group" aria-label="Color theme">'
+              '<button value="light">Light</button><button value="dark">Dark</button></div></nav>')
+    title = "CBOM Bench scanner comparison"
+    heading = ("How does scanner accuracy change with repository size and dependency depth?" if grouped else
+               "Which scanner knows what cryptography an application really uses?")
+    top = end = script = ""
+    jumps = []
+
+    def anchor(key, label):
+        if not plan:
+            return ""
+        jumps.append(f'<a href="#{escape(key)}">{escape(label)}</a>')
+        return f' id="{escape(key)}"'
+
+    if plan:
+        from .casebook import TOUR
+        style += navigation.STYLE
+        header = navigation.header(plan, entry["name"])
+        heading = escape(entry["title"])
+        title = heading + " · CBOM Bench"
+        top = ' id="top"'
+        end = navigation.end(plan, entry["name"])
+        script = navigation.SCRIPT
     out = [
-        '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
-        f"<title>CBOM Bench scanner comparison</title><style>{style}</style>",
-        f'<nav>{brand}<div id="theme" role="group" aria-label="Color theme">'
-        '<button value="light">Light</button><button value="dark">Dark</button></div></nav><main><header>',
+        f'<!doctype html><html lang="en"{top}><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
+        f"<title>{title}</title><style>{style}</style>{header}<main><header>",
         f'<p class="meta">{" · ".join(facts(summary))}</p>',
+        f'<h1>{heading}</h1>',
     ]
     if grouped:
-        out.append('<h1>How does scanner accuracy change with repository size and dependency depth?</h1>'
-                   '<p class="purpose">Each scanner identifies algorithms in the application and its dependencies. '
-                   'A repository is entirely right only when every component is right.</p></header><section class="stack">')
-        if len(seeds) > 1 or any(cell["completed"] > 1 for cell in cells.values()):
-            out.append('<p class="read">Bars show the mean across seeds, averaging repeats within each seed. '
-                       'Ranges span individual runs. Positive counts include each seed once.</p>')
+        out.append('<p class="purpose">Each scanner identifies algorithms in the application and its dependencies. '
+                   'A repository is entirely right only when every component is right.'
+                   + (f' {escape(entry["about"])}' if entry and entry.get("about") else "") + "</p>")
+        if plan and (finding := repository_verdict(summary)):
+            out.append(f'<p class="verdict">{escape(finding)}</p>')
     else:
         out.extend([
-            "<h1>Which scanner knows what cryptography an application really uses?</h1>",
             '<p class="purpose">Small multi-file applications with real calls, dead code, names that travel through '
             "configuration and look-alikes that are not cryptography.</p>",
-            f'<p class="verdict">{escape(verdict(summary))}</p></header><section class="stack">',
+            f'<p class="verdict">{escape(verdict(summary))}</p>',
         ])
+    jump_position = len(out)
+    out.append('</header><section class="stack">')
+    if grouped:
+        if len(seeds) > 1 or any(cell["completed"] > 1 for cell in cells.values()):
+            out.append('<p class="read">Bars show the mean across seeds, averaging repeats within each seed. '
+                       'Ranges span individual runs. Positive counts include each seed once.'
+                       + (seed_note(seeds) if plan else "") + "</p>")
+        if plan:
+            out.append('<p class="read">Precision is the share of claims that are right. Recall is the share of real algorithms found. '
+                       'Scanners are listed by the balance of the two (F1), best first.</p>')
+    else:
         # One overall picture first: applications answered exactly, all suites together.
-        out.append('<div class="card"><h2>Applications answered exactly</h2>'
+        out.append(f'<div class="card"{anchor("accuracy", "Accuracy")}><h2>Applications answered exactly</h2>'
                    '<p class="quiet">No algorithm missed and none added, over every suite a scanner completed.</p>')
         for role in apps.ROLES:
             title, meaning = ROLE_TITLES[role]
             rows = overall(summary, role)
             out.append(f"<h3>{title}<small>{meaning}</small></h3>")
-            out.append(bar_rows([(row["label"], row["gaps"], row["value"], None, None) for row in rows if row["value"] is not None]))
+            out.append(overall_bars(rows))
             silent = [row["label"] for row in rows if row["value"] is None and row["ran"]]
             idle = [row["label"] for row in rows if not row["ran"]]
-            absent = [f"{escape(series(silent))} {'makes' if len(silent) == 1 else 'make'} no claim about this."] if silent else []
-            absent += [f"{escape(series(idle))} {'has' if len(idle) == 1 else 'have'} no completed run yet."] if idle else []
-            if absent:
-                out.append(f'<p class="quiet">{" ".join(absent)}</p>')
+            absent = [absence(silent, "makes no claim about this", "make no claim about this", "No claim about this from"),
+                      absence(idle, "has no completed run yet", "have no completed run yet", "No completed run yet")]
+            if any(absent):
+                out.append(f'<p class="quiet">{" ".join(filter(None, absent))}</p>')
         out.append("</div>")
-        out.append(effort_table(summary))
+        out.append(effort_table(summary, anchor, bool(plan)))
         out.append('<p class="read">In each suite below, twins are two applications that differ by one small edit. '
                    "A pair counts when both answers are right, which shows the scanner saw the edit and did not guess. "
                    + ("A figure is the mean over seeds of each seed's mean. " if len(seeds) > 1 else "")
-                   + "The small figures under a share, and the black line on its bar, span the lowest and highest run.</p>")
+                   + "The small figures under a share, and the black line on its bar, span the lowest and highest run."
+                   + (seed_note(seeds) if plan else "") + "</p>")
 
     for suite_id, suite in suites.items():
         mine = [cells[f"{suite_id}/{name}"] for name in order if f"{suite_id}/{name}" in cells]
@@ -673,24 +816,31 @@ def page(summary, home=None):
         if "groups" in suite:
             package = load_suite(suite_id)
             size = f'{sum(suite["projects"].values()):,} repositories'
-        out.append(f'<div class="card"><h2>{escape(suite["title"])}</h2><p class="meta">{suite_id} · {size} in '
+        attr = ""
+        if plan and "groups" not in suite:
+            attr = anchor(suite_id, TOUR[suite_id][0] if suite_id in TOUR else suite["title"])
+        out.append(f'<div class="card"{attr}><h2>{escape(suite["title"])}</h2><p class="meta">{suite_id} · {size} in '
                    f'{suite["pairs"]:,} twin pairs · {seed_list(suite.get("seeds", [suite["seed"]]))}</p>')
+        if plan and plan.get("casebook") and suite_id in TOUR:
+            out.append(f'<a class="suite-link" href="cases.html#{suite_id}">Explore seed 42 cases →</a>')
         if "groups" in suite and any(cell["runs"] for cell in mine):
-            out.append(repository_charts(suite, [cell for cell in mine if cell["runs"]]))
-            out.append('</div><div class="card"><h2>Components and twin repositories</h2>'
+            out.append(repository_charts(suite, [cell for cell in mine if cell["runs"]], anchor))
+            out.append(f'</div><div class="card"{anchor("components", "Components and twins")}><h2>Components and twin repositories</h2>'
                        '<p class="quiet">Exact counts components with no misses or extra claims. '
                        'Twin repositories differ by one edit. Both must be entirely right to pass.</p>')
         for role in apps.ROLES:
             scored = [cell for cell in mine if exact(cell, role, suite["cases"])[0] is not None]
             if scored:
-                out.append(f"<h3>{ROLE_TITLES[role][0]}</h3>{suite_table(scored, role, suite, package)}")
+                out.append(f"<h3>{ROLE_TITLES[role][0]}</h3>{suite_table(scored, role, suite, package, bool(plan))}")
         idle = [cell["label"] for cell in mine if not cell["runs"]]
         if idle:
-            out.append(f'<p class="quiet">{escape(series(idle))} {"has" if len(idle) == 1 else "have"} no completed run yet.</p>')
+            out.append(f'<p class="quiet">{absence(idle, "has no completed run yet", "have no completed run yet", "No completed run yet")}</p>')
         out.append("</div>")
     if grouped:
-        out.append(effort_table(summary))
-    out.append("</section><footer>Decisions the benchmark cannot verify, such as the hash inside a key derivation "
+        out.append(effort_table(summary, anchor, bool(plan)))
+    if jumps:
+        out.insert(jump_position, '<div class="jump" role="navigation" aria-label="On this page">Jump to ' + "".join(jumps) + '</div>')
+    out.append(f"</section>{end}<footer>Decisions the benchmark cannot verify, such as the hash inside a key derivation "
                f"that the code never names, are left out of every figure. {machine_list(summary)}.</footer></main>"
-               f"<script>{SCRIPT}</script></html>")
+               f"<script>{SCRIPT}{script}</script></html>")
     return "".join(out)

@@ -11,11 +11,18 @@ answer. Every mistake points to a file you can open.
 [Comparing scanners](docs/campaigns.md) ·
 [Roadmap](ROADMAP.md)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/results-dark.png">
-  <img src="docs/images/results-light.png" width="920"
-       alt="Share of small applications that each scanner answers exactly. Keyword search and inventory tools answer between 5 and 30 percent, large language models 97 to 100 percent.">
-</picture>
+<a href="https://h0b4.github.io/cbom-bench/#method">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/method-dark.png">
+    <img src="docs/images/method-light.png" width="920"
+         alt="The verifier finds a SHA-256 call. The keyword scanner reads the same source and also reports SHA-512 from a comment. Scoring marks SHA-256 as found and SHA-512 as extra.">
+  </picture>
+</a>
+
+[Toggle the comment](https://h0b4.github.io/cbom-bench/#method) to see how
+one line changes the scanner's answer while the verified call stays the same.
+The [case explorer](docs/campaigns.md#explore-all-ten-suites) follows all 10,020
+cases at seed 42, from a single import to a call five dependencies deep.
 
 ## Why
 
@@ -71,6 +78,12 @@ HMAC, ciphers, block modes, signatures and key derivation.
 [Suites](docs/suites.md) describes each one and how it is verified.
 
 ## What the results show
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/results-dark.png">
+  <img src="docs/images/results-light.png" width="920"
+       alt="Share of small applications that each scanner answers exactly. Keyword search and inventory tools answer between 5 and 30 percent, large language models 97 to 100 percent.">
+</picture>
 
 Measured in December 2026. The [results site](https://h0b4.github.io/cbom-bench/)
 has every scanner, role, trait, time and cost. The figures below are for

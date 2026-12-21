@@ -166,17 +166,66 @@ of campaigns that a site plan names.
 python3 -m cbom_bench campaign site runs/site --plan site.json
 ```
 
-A page is what `campaign report` draws for its first campaign with the
-others given as `--also`, so the campaigns of one page hold the same suites
-at different seeds. The name in its top bar opens the front page. The front
-page gives each page one picture: for application suites the share answered
+A comparison uses the same figures as `campaign report` with the other
+campaigns given as `--also`. The campaigns on a page hold the same suites
+at different seeds. Choose **Comparisons** to switch reports or **Results**
+to return to the overview. Each report takes its title from the site plan.
+Its **Jump to** links go directly to the sections available in that report.
+
+The **How CBOM Bench works** diagram shows two files from the [demo](guide.md#try-it-in-one-command)
+at seed 42. Clear **Include comment** to see which keyword claim disappears.
+The example is separate from the campaign results.
+
+The front page gives each comparison one picture: for application suites the share answered
 exactly, in the role that the most scanners claim, and for repositories the
 precision and the repositories entirely right at every size. A scanner that
 ran on fewer seeds or suites than the page covers says so under its name.
+Scanners run from best to worst. One that skipped a suite is listed apart,
+and repository charts share one order: the mean F1 score over sizes.
+
+On a narrow screen every table becomes one block per scanner. The longest
+ones open with a button. `campaign report` keeps its own compact layout.
 
 `title`, `about` and `updated` are the plan's words and are shown as written.
-Every number comes from the campaigns. A campaign directory that is missing
+Every comparison figure comes from the campaigns. A campaign directory that is missing
 stops the command before it writes anything. The output is static
 HTML with no outside requests, plus an empty `.nojekyll` so that GitHub Pages
 serves the files as they are. Building into the same directory replaces the
 pages.
+
+### Explore all ten suites
+
+Add `"casebook": true` at the top level of the site plan and run the same
+`campaign site` command. It writes `cases.html` and adds **Case explorer**
+to the navigation. Each suite in a report links to its seed 42 examples.
+The name `cases` is reserved when the option is on.
+
+The explorer generates a separate public run at seed 42, independently
+verifies every suite and scores the keyword baseline. It includes 130
+individual files, 6,100 applications and 3,790 components in 190 repositories.
+It takes no source or answer from the campaigns on the results page. A
+failed verification or scan stops the build before it writes any pages.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/casebook-dark.png">
+  <img src="images/casebook-light.png" width="920"
+       alt="Case explorer showing a real SHA-256 call, an unused SHA-384 import and SHA-512 in a comment. The keyword baseline reports all three as calls.">
+</picture>
+
+Building all ten suites takes several minutes and needs Node.js 18 or newer
+and a JDK 17 or newer. Set `CBOM_BENCH_NODE` and `CBOM_BENCH_JDK` as described
+in [Application suites](suites.md#application-suites) if needed. The resulting
+page is about 13 MB. It works offline in a browser with JavaScript and
+`DecompressionStream` support. It unpacks one suite at a time.
+
+- **Choose a square** to follow the source through verification, scanning
+  and scoring. Search by algorithm, group or path, or filter by scenario
+  and result. The address bar follows the selected case.
+- **Read the roles** to see what each result covers. An exact square
+  means all scored roles agree. The baseline claims only `present` for
+  projects. A question mark marks a decision outside the score.
+- **Open a twin** to see what changes after a small edit. The diff
+  replaces the unique Java package root with `<project>` in both twins.
+- **Switch repository sizes** to follow the same component as the
+  repository grows. The depth diagram counts dependency steps from
+  the entry point. The component selector opens other cases in that repository.

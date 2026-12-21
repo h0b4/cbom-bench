@@ -285,8 +285,8 @@ class Campaign(unittest.TestCase):
         self.assertEqual(html.count(">Precision<"), 2)
         self.assertIn("2 seeds: 42, 43", html)
         self.assertIn('class="range"', html)
-        self.assertIn('Alternating answers <small>uses</small>', html)
-        self.assertIn(escape(KEYWORDS["label"]) + ' <small>present</small>', html)
+        self.assertIn('Alternating answers <small>by execution</small>', html)
+        self.assertIn(escape(KEYWORDS["label"]) + ' <small>by presence</small>', html)
         second["suites"][pyrepo.ID]["projects"]["10 files"] += 2
         with self.assertRaisesRegex(ValueError, "another size"):
             campaign.combine([first, second])

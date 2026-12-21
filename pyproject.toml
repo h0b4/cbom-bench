@@ -26,4 +26,4 @@ version = {attr = "cbom_bench.VERSION"}
 include = ["cbom_bench*"]
 
 [tool.setuptools.package-data]
-cbom_bench = ["explorer.html"]
+cbom_bench = ["explorer.html", "casebook.html"]
