@@ -1,4 +1,4 @@
-# CBOM Bench research agenda
+# CBOM Bench roadmap and research agenda
 
 CBOM Bench is an open, programmatically verifiable benchmark for cryptographic
 software composition analysis. It measures how accurately tools discover
@@ -31,7 +31,7 @@ outperforms hoba should be able to demonstrate that on equal terms.
 - State what a private manifest protects. The generator is public, so anyone
   who knows the seed can rebuild the answers, and a small seed can be recovered
   from filenames. A development run uses a public seed. An evaluation uses a
-  [sealed seed](README.md#public-seeds-and-sealed-runs) and publishes the
+  [sealed seed](docs/suites.md#public-seeds-and-sealed-runs) and publishes the
   manifest afterwards. Fixed program shapes stay recognisable until suites
   vary structure. Until then a score on a public suite is an upper bound for
   unseen code.
@@ -112,14 +112,14 @@ the existing suite definitions, submission formats and offline comparison
 commands intact.
 
 One piece of the platform is already in the CLI. `run` writes the
-[portable attempt record](README.md#run-a-scanner) that the catalog will
+[portable attempt record](docs/guide.md#run-a-scanner) that the catalog will
 import. Start the catalog once two benchmark releases and two builds of one
 scanner exist to compare. Until then the remaining rows wait.
 
 | Priority | Deliverable | Proof it works |
 | --- | --- | --- |
 | P0 | Register immutable benchmark releases, scanner builds, settings, input snapshots and private verified truth. | Keep distinct cases with identical bytes. Import historical artifacts without guessing missing provenance. |
-| P0 | Pin the [CycloneDX asset vocabulary and normalization rules](PLATFORM.md#cyclonedx-compatibility). The [v1 generation profile](README.md#generate-with-cyclonedx) is available in the CLI. | Replay both suites byte-for-byte with reordered assets and aliases. Reject conflicting variants without changing the score contract. |
+| P0 | Pin the [CycloneDX asset vocabulary and normalization rules](PLATFORM.md#cyclonedx-compatibility). The [v1 generation profile](docs/guide.md#generate-with-cyclonedx) is available in the CLI. | Replay both suites byte-for-byte with reordered assets and aliases. Reject conflicting variants without changing the score contract. |
 | P0 | Record experiments, attempts, submissions and evaluations in an indexed catalog. Store artifacts separately. | Resume interrupted imports, distinguish retries from repeats and reproduce a saved score after a grading correction. |
 | P0 | Check comparison eligibility, explain missing evidence and plan replays. | Block a release claim when both inputs and build changed. Fill one missing cell and match the CLI on the common inputs. |
 | P1 | Deliver Overview, Scanners, Benchmarks, Experiments and Inspector. | Follow a release change from history to a verified decision and export the selected results. |
@@ -154,7 +154,7 @@ Missing observations leave execution unknown.
 
 ## Acceptance criteria
 
-The [runnable suites](README.md) cover these checks in `tests/`.
+The [runnable suites](docs/suites.md) cover these checks in `tests/`.
 
 **v0.2**
 

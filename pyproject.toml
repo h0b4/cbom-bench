@@ -7,9 +7,14 @@ name = "cbom-bench"
 dynamic = ["version"]
 requires-python = ">=3.11"
 description = "Machine-verifiable cryptographic inventory benchmarks"
+readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = []
+
+[project.urls]
+Repository = "https://github.com/h0b4/cbom-bench"
+Results = "https://h0b4.github.io/cbom-bench/"
 
 [project.scripts]
 cbom-bench = "cbom_bench.__main__:main"

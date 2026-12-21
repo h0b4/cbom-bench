@@ -1,7 +1,8 @@
 # Working on CBOM Bench
 
-Read [README.md](README.md) for the runnable contract and [ROADMAP.md](ROADMAP.md)
-for scope, research principles and the next milestone. This repository stands
+Read [README.md](README.md) for what the project is, [docs/](docs/guide.md) for the
+runnable contract and [ROADMAP.md](ROADMAP.md) for scope, research principles
+and the next milestone. This repository stands
 alone. No sibling checkout, model server or scanner is needed for the baseline.
 
 - Keep generation, independent verification and scoring separate. Every scored
@@ -17,7 +18,7 @@ alone. No sibling checkout, model server or scanner is needed for the baseline.
   tool's rule pack or anything else under a licence that forbids it.
 - Stage files by name. The working tree can hold local files that do not
   belong in a commit.
-- Run `python3 -m unittest discover -v` and the README workflow in a fresh
+- Run `python3 -m unittest discover -v` and the [guide](docs/guide.md) workflow in a fresh
   output directory. Keep generated runs out of version control.
 - Keep Apache 2.0 licensing in LICENSE, README and package metadata. Omit
   per-file license headers.

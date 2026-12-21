@@ -3,7 +3,7 @@
 **Design agreed for planning. Implementation pending**, with one exception:
 the CLI already writes the [portable attempt record](#cli-and-platform-boundary).
 The platform keeps the history of experiments. The
-[standalone CLI](README.md#compare-runs) already compares named submissions on
+[standalone CLI](docs/guide.md#compare-runs) already compares named submissions on
 one verified suite and produces offline reports. It remains usable without a
 catalog, server, account or network connection.
 
@@ -93,7 +93,7 @@ Two existing fixtures illustrate the identity rules.
 ## CycloneDX compatibility
 
 **P0 uses CycloneDX as the asset vocabulary.** The
-[generation profile](README.md#generate-with-cyclonedx) implements a local
+[generation profile](docs/guide.md#generate-with-cyclonedx) implements a local
 subset of the [CycloneDX Cryptography Registry](https://cyclonedx.org/registry/cryptography/).
 Pin three independent versions for replay. The JSON schema is CycloneDX
 `1.7`. The catalog properties `cbom-bench:registry` and `cbom-bench:mapping`

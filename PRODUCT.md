@@ -32,14 +32,14 @@ claims are wrong. This is why a user needs both the summary and the example.
 
 | Interface available today | User question | How to get an answer |
 | --- | --- | --- |
-| [Quickstart](README.md#run-the-first-suite) | Can I try this without installing a scanner? | Run the bundled baseline and check the expected counts. |
-| [CycloneDX generation catalog](README.md#generate-with-cyclonedx) | Which assets does the suite exercise? | Inspect the catalog, check variant names and generate the scenarios. |
+| [Quickstart](docs/guide.md#run-the-first-suite) | Can I try this without installing a scanner? | Run the bundled baseline and check the expected counts. |
+| [CycloneDX generation catalog](docs/guide.md#generate-with-cyclonedx) | Which assets does the suite exercise? | Inspect the catalog, check variant names and generate the scenarios. |
 | CLI | What can I test? | Use `--help` to find the steps. Choose usage for calls versus decoys, roles for a call that changes under a fixed comment, or semantics to separate calls, imports and mentions. |
-| [Run command and adapters](README.md#run-a-scanner) | How does an installed tool do, and what exactly ran? | Run an adapter module. Keep the attempt record with the raw output. Read the adapter's claim rule before the score. |
-| Source directory and [JSON contract](README.md#connect-a-scanner) | How do I bring my tool? | Scan only the sources. Convert public findings to complete, digest-bound rows. Start with usage if the tool cannot classify comments. |
+| [Run command and adapters](docs/guide.md#run-a-scanner) | How does an installed tool do, and what exactly ran? | Run an adapter module. Keep the attempt record with the raw output. Read the adapter's claim rule before the score. |
+| Source directory and [JSON contract](docs/suites.md#connect-a-scanner) | How do I bring my tool? | Scan only the sources. Convert public findings to complete, digest-bound rows. Start with usage if the tool cannot classify comments. |
 | Score JSON | What was wrong? | Open a failure by path. `extra` lists false claims and `missing` lists missed ones. Inspect the corresponding source. |
-| [CLI comparison and offline report](README.md#compare-runs) | Did a change fix the mistake on these inputs? | Choose a reference, open a change count and compare every submission with the verified answer. |
-| [Private evidence](README.md#audit-a-run) | Why should I trust the expected answer? | Match path, algorithm and role. Check the digest, verdict and verifier. Replay verification. |
+| [CLI comparison and offline report](docs/guide.md#compare-runs) | Did a change fix the mistake on these inputs? | Choose a reference, open a change count and compare every submission with the verified answer. |
+| [Private evidence](docs/guide.md#audit-a-run) | Why should I trust the expected answer? | Match path, algorithm and role. Check the digest, verdict and verifier. Replay verification. |
 | Tests and [roadmap](ROADMAP.md) | Can I contribute a difficult case? | Define the property and its limits. Show a valid case passes and altered source or truth fails. |
 
 ## Comparing scanners, versions and settings
@@ -59,7 +59,7 @@ claims are wrong. This is why a user needs both the summary and the example.
 5. Repeat a scanner whose output can vary. Count a fix or a regression only
    when every repeat agrees. Report the rest as unstable.
 
-Use the [comparison command](README.md#compare-runs) to inspect all runs on each
+Use the [comparison command](docs/guide.md#compare-runs) to inspect all runs on each
 file. Results describe the tested cases. The current Python suites cannot
 establish production accuracy. `verify --execute` runs each verified file
 once as a script and records which constructors it called. That covers one
