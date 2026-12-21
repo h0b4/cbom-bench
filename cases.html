@@ -79,7 +79,7 @@ footer{padding:18px 0 28px;font-size:12px;max-width:100ch;overflow-wrap:anywhere
 }
 
 .site-nav{position:relative;z-index:3;background:var(--bg);gap:12px 22px}
-.site-nav a,.site-nav summary,.jump a,.page-end a,.suite-link{font-size:13px;font-weight:600;color:var(--text);text-decoration:none}
+.site-nav a,.site-nav summary,.jump a,.page-end a,.suite-link{font-size:14px;font-weight:600;color:var(--text);text-decoration:none}
 .site-nav .brand{font-size:16px;color:var(--ink)}
 .routes,.page-end,.jump{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px}
 .routes{margin-right:auto}
@@ -98,7 +98,7 @@ footer{padding:18px 0 28px;font-size:12px;max-width:100ch;overflow-wrap:anywhere
 .reports [aria-current=page]{box-shadow:inset 3px 0 var(--ok)}
 body{--link:#175fac}
 body[data-theme=dark]{--link:#83bcff}
-.jump,.page-end{font-size:13px;color:var(--muted);margin-top:16px}
+.jump,.page-end{font-size:14px;color:var(--muted);margin-top:16px}
 .page-end{padding-top:15px;border-top:1px solid var(--line)}
 .page-end a:last-child{margin-left:auto}
 .suite-link{display:inline-block;margin-top:8px}
@@ -120,8 +120,62 @@ body[data-theme=dark]{--link:#83bcff}
 @media(max-width:520px){
  .site-nav>.source{display:none}
  .routes{justify-content:space-between;gap:6px}
- .site-nav .routes a,.site-nav summary{font-size:12px}
+ .site-nav .routes a,.site-nav summary{font-size:13px}
  .jump{gap:8px 14px}
+}
+/* Larger type than a standalone report, on every page of the site. */
+main,nav{width:min(1200px,calc(100% - 32px))}
+body{font-size:15px}
+h2{font-size:18px}
+h3{font-size:15px}
+h3 small,small{font-size:13px}
+.meta,footer{font-size:13px}
+.quiet,.card>.quiet,.read,.numbers,.name,.value{font-size:14px}
+.numbers th,.mini span{font-size:13.5px}
+.grid{font-size:13px}
+.grid thead th{font-size:12px}
+.sizes thead th,.depth thead th,.depth td small{font-size:12.5px}
+.sizes thead th.left,.depth thead th.left{font-size:14px}
+.mini small{font-size:12px}
+.partial{font-size:14px;color:var(--muted);margin:18px 0 8px}
+/* Dark figures on light cells and light figures on dark ones, at 4.5:1 or better. */
+.grid:not(.depth) td[style]{color:var(--ink)!important}
+body[data-theme=dark] .grid:not(.depth) td[style]{--ok:#2368b5;--bad:#b5323a}
+.reveal,.reveal+.quiet{display:none}
+@media screen and (max-width:1240px){
+ .grid:not(.sizes):not(.depth){font-size:12px;border-spacing:1px}
+ .grid:not(.sizes):not(.depth) tbody th{min-width:118px;max-width:140px;font-size:13px;padding-right:6px}
+ .grid:not(.sizes):not(.depth) thead th{font-size:11.5px;padding-inline:0}
+ .grid:not(.sizes):not(.depth) td.bar{min-width:96px;padding-right:4px}
+ .grid:not(.sizes):not(.depth) .mini{gap:4px}
+ .grid:not(.sizes):not(.depth) .track{min-width:28px}
+}
+@media screen and (max-width:1040px){
+ /* One block per scanner, so no column hides beyond the edge. */
+ .scroll{overflow:visible}
+ .grid,.numbers{min-width:0}
+ .grid,.grid thead,.grid tbody,.grid tr,.grid th,.numbers,.numbers tbody,.numbers td{display:block}
+ .grid:not(.sizes):not(.depth) thead,.grid thead th:not(.left),.numbers tr:first-child,.numbers .none{display:none}
+ .grid tbody th{position:static;max-width:none;padding:0 0 4px}
+ .sizes th:first-child,.depth th:first-child{width:auto}
+ .sizes thead th.left,.depth thead th.left{font-size:16px;padding-left:0}
+ .grid tbody tr,.numbers tr{padding:12px 0;border-bottom:1px solid var(--line)}
+ .grid tbody tr:last-child,.numbers tr:last-child{border-bottom:0}
+ .grid td.bar,.sizes td{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:center;gap:8px;text-align:left;padding:2px 0;height:auto;min-height:28px}
+ .grid td:before,.numbers td:not(:first-child):before{content:attr(data-label);color:var(--muted);font-size:13px;font-weight:400}
+ .grid .mini span,.sizes .mini span{min-width:104px}
+ .grid .mini .track{min-width:32px}
+ .grid:not(.sizes):not(.depth) tbody th{max-width:none;font-size:14px}
+ .depth tbody tr,.grid:not(.sizes) tbody tr,.numbers tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ .grid tbody th,.grid td.bar,.numbers td:first-child{grid-column:1/-1}
+ .grid:not(.sizes) td:not(.bar){height:auto;min-width:0;padding:7px 4px;font-size:14px}
+ .grid:not(.sizes) td:not(.bar):before{display:block;color:inherit;font-size:12px;line-height:1.25;margin-bottom:3px}
+ .grid td:empty,.folded td.trait,.depth.folded{display:none!important}
+ .numbers tr{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
+ .numbers td,.numbers td:nth-child(2){padding:0;border:0;text-align:left;white-space:normal}
+ .numbers td:not(:first-child):before{display:block}
+ .reveal{display:block;margin:10px 0 4px;padding:9px 12px;font:600 14px var(--sans);color:var(--link);background:var(--card);border:1px solid var(--axis);border-radius:8px;cursor:pointer}
+ .reveal[aria-expanded=true]+.quiet{display:block}
 }
 @media print{.site-nav .routes,.site-nav>.source,.jump,.page-end,.suite-link{display:none}}
 
@@ -129,25 +183,25 @@ body[data-theme=dark]{--link:#83bcff}
 body{--blue:#155daa;--red:#b62630;--purple:#7740ac;--gold:#9a5300}
 body[data-theme=dark]{--blue:#83bcff;--red:#ff9095;--purple:#cca1ff;--gold:#ffbc69}
 a{color:var(--blue)}
-button,select,input{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13px;padding:7px 9px;min-width:0}
+button,select,input{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:7px;font:inherit;font-size:14px;padding:7px 9px;min-width:0}
 button,select{cursor:pointer}
 button:hover,select:hover{border-color:var(--axis);color:var(--ink)}
 button:disabled{opacity:.45;cursor:default}
 .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-header .purpose{max-width:90ch;font-size:15px}
-.layout{display:grid;grid-template-columns:218px minmax(0,1fr);align-items:start;gap:16px}
+header .purpose{max-width:90ch;font-size:16px}
+.layout{display:grid;grid-template-columns:236px minmax(0,1fr);align-items:start;gap:16px}
 aside.card{padding:8px}
-aside h2,.step{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700}
+aside h2,.step{font-size:12.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700}
 aside h2{padding:12px 9px 6px}
 aside button{display:flex;gap:7px;align-items:center;width:100%;border:0;padding:10px 9px;text-align:left;font-weight:600}
 aside button:hover{background:var(--soft)}
-aside small{margin-left:auto;font:12px var(--mono)}
+aside small{margin-left:auto;font:13px var(--mono)}
 aside [aria-pressed=true]{background:color-mix(in srgb,var(--ok) 12%,var(--card));color:var(--blue)}
 aside [aria-pressed=true] small{color:inherit}
 #mobile{display:none}
 #scope{margin-bottom:5px}
 #question{font-size:19px;line-height:1.25}
-#method{margin-top:6px;color:var(--muted);font-size:13px;max-width:88ch}
+#method{margin-top:6px;color:var(--muted);font-size:14.5px;max-width:88ch}
 .filters{margin:16px 0 12px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 #map{display:grid;grid-template-columns:repeat(auto-fit,minmax(24px,1fr));gap:5px;margin:10px 0 12px}
 @media(min-width:1050px){
@@ -157,7 +211,7 @@ aside [aria-pressed=true] small{color:inherit}
 #map button{position:relative}
 #map button:hover,#map [aria-pressed=true]{outline:2px solid var(--ink);outline-offset:1px}
 .exact{color:var(--blue)}.extra{color:var(--red)}.missing{color:var(--gold)}.both{color:var(--purple)}
-.key{display:flex;gap:6px;align-items:center;font-size:12px;white-space:nowrap}
+.key{display:flex;gap:6px;align-items:center;font-size:13.5px;white-space:nowrap}
 .key i{width:17px;height:17px;font-size:12px}
 .legend{gap:6px 16px}
 #range{margin-left:0}
@@ -172,7 +226,7 @@ aside [aria-pressed=true] small{color:inherit}
 .step{display:flex;align-items:center;gap:7px;margin:0 0 10px;padding:0;border:0}
 .step b{color:var(--blue);font:600 12px var(--mono)}
 #files{max-width:100%;font-family:var(--mono);font-size:12px;margin:0 0 9px}
-pre{font:13px/1.65 var(--mono);margin:0;background:var(--soft);padding:12px;border-radius:8px;overflow:auto;max-height:310px;tab-size:4;color:var(--text)}
+pre{font:13.5px/1.65 var(--mono);margin:0;background:var(--soft);padding:12px;border-radius:8px;overflow:auto;max-height:310px;tab-size:4;color:var(--text)}
 #code span{display:block;white-space:pre-wrap;overflow-wrap:anywhere;padding-left:3em;position:relative;min-height:1.65em}
 #code span:before{content:attr(data-line);position:absolute;left:0;color:var(--muted);text-align:right;width:2em;user-select:none}
 #code .comment{color:var(--muted);font-style:italic}
@@ -180,15 +234,15 @@ pre{font:13px/1.65 var(--mono);margin:0;background:var(--soft);padding:12px;bord
 #code mark{background:color-mix(in srgb,var(--ok) 14%,transparent);color:inherit;border-radius:3px}
 .parallel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-block:1px solid var(--line)}
 .parallel .stage+.stage{border-left:1px solid var(--line)}
-.stage p{font-size:13px;overflow-wrap:anywhere}
+.stage p{font-size:14.5px;overflow-wrap:anywhere}
 .stage p+p{margin-top:6px}
 .stage .quiet{margin-top:8px}
-.verified{display:inline-block;min-width:75px;color:var(--muted)}
+.verified{display:inline-block;min-width:95px;color:var(--muted)}
 #score strong{display:inline-flex;gap:6px;align-items:center;margin-right:12px}
 #evidence:not(:empty){margin-top:12px}
 #evidence p{color:var(--muted)}
 #evidence b{color:var(--ink)}
-#evidence table{border-spacing:3px;table-layout:fixed;font-size:12px}
+#evidence table{border-spacing:3px;table-layout:fixed;font-size:13.5px}
 #evidence th{font-weight:600;overflow-wrap:anywhere;padding:4px}
 #evidence thead th{color:var(--muted);font-weight:500}
 #evidence th:last-child{width:38%}
@@ -305,6 +359,23 @@ if(reports){
     if(e.key==='Escape'&&reports.open){reports.open=false;reports.querySelector('summary').focus()}
   });
 }
+// On a phone the longest tables open on request. A wider screen shows them in full.
+document.querySelectorAll('.grid:not(.sizes)').forEach(table=>{
+  const depth=table.matches('.depth');
+  if(!depth&&!table.querySelector('.trait'))return;
+  const button=document.createElement('button'),key=document.createElement('p');
+  button.type='button';button.className='reveal';key.className='quiet';
+  const what=depth?'recall by depth, '+table.querySelector('thead .left').textContent:'results by situation';
+  key.textContent=depth?'The share of executed calls found at each depth.':'Blue is the share found of what is really there. Red is the share wrongly claimed of what is not.';
+  function fold(closed){
+    table.classList.toggle('folded',closed);
+    button.setAttribute('aria-expanded',String(!closed));
+    button.textContent=(closed?'Show ':'Hide ')+what;
+  }
+  button.onclick=()=>fold(!table.classList.contains('folded'));
+  fold(true);
+  table.parentElement.before(button,key);
+});
 // Keep a manual choice while moving between site pages in the same tab.
 const themeKey='cbom-bench-theme';
 function restoreTheme(){
@@ -335,6 +406,8 @@ const forms={
  hashlib_call:'Named constructor',hashlib_new:'Name passed as text',pyca_call:'PyCA constructor',
  hashlib_comment:'Commented hashlib call',pyca_comment:'Commented PyCA call',plain:'No recorded traits'
 };
+// Reader words for the roles of every suite.
+const roles={present:'In the code',uses:'Called',imports:'Imported',mentions:'Mentioned',provides:'Defined'};
 const effects={equivalent:'The verified answers stay the same.',latent:'The inventory changes while the executed calls stay the same.',
  remove:'One twin makes fewer distinct algorithm calls across its components.',retarget:'The executed algorithms or their owners change.'};
 const reasons={
@@ -509,12 +582,12 @@ function answers(row){
  for(const id of ['truth','claims','score','evidence'])$(id).replaceChildren();
  for(const role of book.roles){
    const expected=row.verified[role], reported=row.claims[role];
-   roleLine($('truth'),role,list(expected));
-   roleLine($('claims'),role,reported?list(reported):'Unscored');
-   if(row.unknown?.[role]?.length)$('truth').append(el('p','Unknown for '+role+' · '+list(row.unknown[role]),'quiet'));
+   roleLine($('truth'),roles[role],list(expected));
+   roleLine($('claims'),roles[role],reported?list(reported):'Unscored');
+   if(row.unknown?.[role]?.length)$('truth').append(el('p','Unknown for “'+roles[role]+'” · '+list(row.unknown[role]),'quiet'));
    if(!reported)continue;
    const verdict=el('p','');
-   verdict.append(el('span',role,'verified'));
+   verdict.append(el('span',roles[role],'verified'));
    const error=row.errors[role];
    if(!error)verdict.append(el('strong','✓ Exact match','exact'));
    else{
@@ -525,8 +598,8 @@ function answers(row){
    }
    $('score').append(verdict);
  }
- $('truth').append(el('p',book.traits?'Present includes live references. Uses counts calls from the entry point.':'The verifier derives each role from the source.','quiet'));
- $('claims').append(el('p',book.traits?'Keyword search reports names anywhere in the code as present.':'Keyword search counts SHA-256, SHA-384 and SHA-512 names anywhere as calls.','quiet'));
+ $('truth').append(el('p',book.traits?'“In the code” is every algorithm live code names, run or not. “Called” is what the entry point runs.':'The verifier derives each role from the source.','quiet'));
+ $('claims').append(el('p',book.traits?'Keyword search reports found anywhere in the text as in the code.':'Keyword search counts SHA-256, SHA-384 and SHA-512 names anywhere as calls.','quiet'));
  if(row.traits)matrix(row);
  else{
    let note=reasons[row.form];
@@ -542,7 +615,7 @@ function matrix(row){
  const table=el('table','');
  table.setAttribute('aria-label','Verified inventory, executed calls and keyword claims by algorithm');
  const head=table.createTHead().insertRow(),body=table.createTBody();
- for(const text of ['Algorithm','Present','Used','Claimed','Evidence'])head.append(el('th',text));
+ for(const text of ['Algorithm','In the code','Called','Claimed','Evidence'])head.append(el('th',text));
  for(const a of [...algorithms].sort()){
    const tr=body.insertRow();
    tr.append(el('th',name(a)));
@@ -567,7 +640,7 @@ function twin(row){
  const owner=r=>r.path.split('/').slice(1).join('/');
  const other=peers.find(r=>r.index!==row.index&&owner(r)===owner(row));
  $('switchTwin').onclick=()=>reset(other);
- $('effect').textContent=effects[pair.name]+(pair.exact?' Both twins match on present.':' Keyword search misses full credit. Every case in both twins must match on present.');
+ $('effect').textContent=effects[pair.name]+(pair.exact?' Keyword search is right about what the code holds in both twins.':' Keyword search misses full credit: it must be right about what the code holds in every case of both twins.');
  $('diff').replaceChildren();
  for(const [path,edits] of Object.entries(pair.changes)){
    const pre=el('pre',path+'\n');
