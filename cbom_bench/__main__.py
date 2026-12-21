@@ -157,7 +157,7 @@ def main():
                 choices=SUITES,
                 default=USAGE,
                 help=f"{USAGE} tests usage (default). {ROLES} tests calls and comments. "
-                "The others are described in the README.",
+                "The others are described in docs/suites.md.",
             )
         if action == "generate":
             seeds = cmd.add_mutually_exclusive_group()
@@ -189,14 +189,15 @@ def main():
         help="Compare many scanners on frozen suites, with repeats, and resume after any stop.",
         description="A campaign directory holds frozen suites and one attempt per suite, scanner "
         "and repeat. init creates or extends it from a plan, run does the cells that are missing, "
-        "status counts them and report draws the comparison.",
+        "status counts them and report draws the comparison. site writes a front page and one "
+        "comparison page per group of campaigns.",
     )
-    campaign.add_argument("step", choices=("init", "run", "status", "summary", "report", "frontier", "cell"))
-    campaign.add_argument("path", type=Path, help="campaign directory")
+    campaign.add_argument("step", choices=("init", "run", "status", "summary", "report", "frontier", "site", "cell"))
+    campaign.add_argument("path", type=Path, help="campaign directory; for site, the directory to write")
     campaign.add_argument("suite", nargs="?", help=argparse.SUPPRESS)
     campaign.add_argument("scanner_name", nargs="?", help=argparse.SUPPRESS)
     campaign.add_argument("repeat", nargs="?", type=int, help=argparse.SUPPRESS)
-    campaign.add_argument("--plan", type=Path, help="init: JSON plan of suites, scanners and repeats")
+    campaign.add_argument("--plan", type=Path, help="init: JSON plan of suites, scanners and repeats. site: JSON plan of pages")
     campaign.add_argument("--jobs", type=int, default=4, help="run: cells at once")
     campaign.add_argument("--scanner", action="append", help="run: only this scanner, repeatable")
     campaign.add_argument("--only-suite", action="append", help="run: only this suite, repeatable")
@@ -213,8 +214,8 @@ def main():
 
             if args.step == "cell":
                 args.scanner = args.scanner_name
-            if args.step == "init" and not args.plan:
-                raise ValueError("init needs --plan")
+            if args.step in ("init", "site") and not args.plan:
+                raise ValueError(f"{args.step} needs --plan")
             return campaigns.main(args)
         if args.action == "demo":
             return demo(args.path, args.seed)

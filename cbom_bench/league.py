@@ -108,6 +108,8 @@ REPOSITORY_STYLE = """
 .mini .track{min-width:44px}
 """
 
+HOME_STYLE = "a.brand{color:inherit;text-decoration:none}"
+
 # The page follows the system setting until a reader picks a theme.
 SCRIPT = """
 function theme(name){
@@ -234,7 +236,11 @@ def overall(summary, role):
             weight = sum(suites[cell["suite"]]["cases"] for cell, _ in scored)
             seen = {run.get("seed") for cell, _ in scored for run in cell["runs"]}
             gaps = [f"{len(scored)} of {len(suites)} suites"] if len(scored) < len(suites) else []
-            gaps += [f"{len(seen)} of {len(seeds)} seeds"] if len(seen) < len(seeds) else []
+            if len(seen) < len(seeds):
+                gaps.append(f"{len(seen)} of {len(seeds)} seeds")
+            elif any(len({run.get("seed") for run in cell["runs"]}) < len(suites[cell["suite"]].get("seeds", [0]))
+                     for cell, _ in scored):
+                gaps.append("fewer seeds on some suites")
             row.update(
                 value=sum(value * suites[cell["suite"]]["cases"] for cell, value in scored) / weight,
                 gaps=", ".join(gaps), whole=len(scored) == len(suites),
@@ -334,8 +340,11 @@ def size_label(group):
     return f"{int(files):,} files" if files.isdecimal() else escape(group)
 
 
-def size_chart(cells, groups, title, measure, kind="share"):
-    """One scale across all scanners and sizes, with one observation per run."""
+def size_chart(cells, groups, title, measure, kind="share", seeds=()):
+    """One scale across all scanners and sizes, with one observation per run.
+
+    A scanner that ran on fewer of the ``seeds`` says so under its name.
+    """
     rows = []
     for cell in cells:
         values = [spread(cell["runs"], lambda run: measure(run, group)) for group in groups]
@@ -380,7 +389,9 @@ def size_chart(cells, groups, title, measure, kind="share"):
             limits = f"<small>{first}–{last}</small>" if first != last else ""
             bar = track(scale(value), scale(low), scale(high))
             bars.append(f'<td class="bar"><div class="mini">{bar}<span>{number}{limits}</span></div></td>')
-        body.append(f'<tr><th scope="row" class="name">{escape(cell["label"])}</th>{"".join(bars)}</tr>')
+        gaps = note(cell, seeds)
+        missing = f"<small>{escape(gaps)}</small>" if gaps else ""
+        body.append(f'<tr><th scope="row" class="name">{escape(cell["label"])}{missing}</th>{"".join(bars)}</tr>')
     return (
         f'<div class="scroll"><table class="grid sizes" style="--fill:var(--{colour})">'
         f'<thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>'
@@ -428,26 +439,38 @@ def depth_table(cells, group):
     )
 
 
+SIZE_MEASURES = (
+    ("Precision", "share", lambda g: ratio(g["tp"], g["tp"] + g["fp"])),
+    ("Recall", "share", lambda g: ratio(g["tp"], g["tp"] + g["fn"])),
+    ("False claims per repository<br><small>Bar length uses log(1 + count)</small>", "false", lambda g: g["fp"] / g["projects"]),
+    ("Repositories entirely right", "exact", lambda g: g["projects_exact"] / g["projects"]),
+)
+
+
+def role_charts(suite, cells, role, only=()):
+    """One chart per measure of a role, each with a column per repository size."""
+    groups = {group: suite["projects"][group] for group in suite["groups"]}
+    scored = [cell for cell in cells if role in cell["roles"]]
+    out = []
+    for title, kind, measure in SIZE_MEASURES:
+        if only and title not in only:
+            continue
+
+        def metric(run, group):
+            if role in run["roles"]:
+                return measure(run["roles"][role]["groups"][group])
+
+        out.append(size_chart(scored, groups, title, metric, kind, suite.get("seeds", ())))
+    return "".join(out)
+
+
 def repository_charts(suite, cells):
     """Compare like sizes first, then follow executed calls down the dependency chain."""
     groups = {group: suite["projects"][group] for group in suite["groups"]}
     out = []
     for role in apps.ROLES:
-        scored = [cell for cell in cells if role in cell["roles"]]
-        if not scored:
-            continue
-        out.append(f"<h3>{ROLE_TITLES[role][0]}<small>{role}</small></h3>")
-        for title, kind, measure in (
-            ("Precision", "share", lambda g: ratio(g["tp"], g["tp"] + g["fp"])),
-            ("Recall", "share", lambda g: ratio(g["tp"], g["tp"] + g["fn"])),
-            ("False claims per repository<br><small>Bar length uses log(1 + count)</small>", "false", lambda g: g["fp"] / g["projects"]),
-            ("Repositories entirely right", "exact", lambda g: g["projects_exact"] / g["projects"]),
-        ):
-            def metric(run, group):
-                if role in run["roles"]:
-                    return measure(run["roles"][role]["groups"][group])
-
-            out.append(size_chart(scored, groups, title, metric, kind))
+        if any(role in cell["roles"] for cell in cells):
+            out.append(f"<h3>{ROLE_TITLES[role][0]}<small>{role}</small></h3>{role_charts(suite, cells, role)}")
 
     def wall(run, group):
         effort = run["effort"].get(group, {})
@@ -576,25 +599,37 @@ def machine_list(summary):
     return "; ".join(machines)
 
 
-def page(summary):
+def facts(summary):
+    """How much was measured, for the line above a title."""
+    suites, cells = summary["suites"], summary["cells"]
+    seeds = all_seeds(summary)
+    grouped = any("groups" in suite for suite in suites.values())
+    total = sum(sum(suite["cases_by_seed"].values()) if "groups" in suite else suite["cases"] * len(suite.get("seeds", [0]))
+                for suite in suites.values())
+    done = sum(cell["completed"] for cell in cells.values())
+    found = [f"{len(suites)} suites"] if len(suites) > 1 else []
+    unit = "components" if all("groups" in suite for suite in suites.values()) else "cases" if grouped else "applications"
+    found += [f"{total:,} {unit}"]
+    if len(seeds) > 1:
+        every = all(sorted(suite.get("seeds", [suite["seed"]])) == seeds for suite in suites.values())
+        found.append(f"{len(seeds)} seeds, each a new draw of every suite" if every else f"{len(seeds)} seeds")
+    return found + [f"{len(summary['scanners'])} scanners", f"{done:,} scored runs"]
+
+
+def page(summary, home=None):
+    """The comparison page. ``home`` is the address of a front page that the name in the top bar opens."""
     suites, cells = summary["suites"], summary["cells"]
     order, seeds = summary["scanners"], all_seeds(summary)
     grouped = any("groups" in suite for suite in suites.values())
     style = STYLE + REPOSITORY_STYLE if grouped else STYLE
-    total = sum(sum(suite["cases_by_seed"].values()) if "groups" in suite else suite["cases"] * len(suite.get("seeds", [0]))
-                for suite in suites.values())
-    done = sum(cell["completed"] for cell in cells.values())
-    facts = [f"{len(suites)} suites"] if len(suites) > 1 else []
-    unit = "components" if all("groups" in suite for suite in suites.values()) else "cases" if grouped else "applications"
-    facts += [f"{total:,} {unit}"]
-    facts += [f"{len(seeds)} seeds, each a new draw of every suite"] if len(seeds) > 1 else []
-    facts += [f"{len(order)} scanners", f"{done:,} scored runs"]
+    style += HOME_STYLE if home else ""
+    brand = f'<a class="brand" href="{escape(home)}">CBOM Bench</a>' if home else '<div class="brand">CBOM Bench</div>'
     out = [
         '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
         f"<title>CBOM Bench scanner comparison</title><style>{style}</style>",
-        '<nav><div class="brand">CBOM Bench</div><div id="theme" role="group" aria-label="Color theme">'
+        f'<nav>{brand}<div id="theme" role="group" aria-label="Color theme">'
         '<button value="light">Light</button><button value="dark">Dark</button></div></nav><main><header>',
-        f'<p class="meta">{" · ".join(facts)}</p>',
+        f'<p class="meta">{" · ".join(facts(summary))}</p>',
     ]
     if grouped:
         out.append('<h1>How does scanner accuracy change with repository size and dependency depth?</h1>'

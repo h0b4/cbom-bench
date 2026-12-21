@@ -530,6 +530,11 @@ def main(args):
         for suite in plan["suites"]:
             if not args.only_suite or suite["id"] in args.only_suite:
                 print(text(frontier([args.path, *(args.also or ())], suite["id"])))
+    elif args.step == "site":
+        from .site import build
+
+        for written in build(args.path, json.loads(Path(args.plan).read_text())):
+            print(written)
     elif args.step == "report":
         from .league import page
 
