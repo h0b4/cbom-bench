@@ -21,8 +21,9 @@ answer. Every mistake points to a file you can open.
 
 [Toggle the comment](https://h0b4.github.io/cbom-bench/#method) to see how
 one line changes the scanner's answer while the verified call stays the same.
-The [case explorer](docs/campaigns.md#explore-all-ten-suites) follows all 10,020
-cases at seed 42, from a single import to a call five dependencies deep.
+The [case explorer](https://h0b4.github.io/cbom-bench/cases.html) shows what
+each scanner found, missed and added in every case, from a single import to a
+call five dependencies deep.
 
 ## Why
 

@@ -822,7 +822,7 @@ def page(summary, home=None, *, plan=None, entry=None):
         out.append(f'<div class="card"{attr}><h2>{escape(suite["title"])}</h2><p class="meta">{suite_id} · {size} in '
                    f'{suite["pairs"]:,} twin pairs · {seed_list(suite.get("seeds", [suite["seed"]]))}</p>')
         if plan and plan.get("casebook") and suite_id in TOUR:
-            out.append(f'<a class="suite-link" href="cases.html#{suite_id}">Explore seed 42 cases →</a>')
+            out.append(f'<a class="suite-link" href="cases.html#{suite_id}">Explore the cases, scanner by scanner →</a>')
         if "groups" in suite and any(cell["runs"] for cell in mine):
             out.append(repository_charts(suite, [cell for cell in mine if cell["runs"]], anchor))
             out.append(f'</div><div class="card"{anchor("components", "Components and twins")}><h2>Components and twin repositories</h2>'

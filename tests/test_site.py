@@ -93,9 +93,11 @@ class Site(unittest.TestCase):
                 site.build(directory, plan, self.base)
             self.assertFalse((directory / "cases.html").exists())
             catalog.side_effect = None
-            catalog.return_value = [{"id": "python-hash-v1", "data": "test"}]
+            entry = {"id": "python-hash-v1", "seed": 42, "count": 1, "scanners": ["A"], "file": "cases/a.js", "version": "0"}
+            catalog.return_value = [(entry, "test")]
             paths = site.build(directory, plan, self.base)
             self.assertIn(directory / "cases.html", paths)
+            self.assertEqual((directory / "cases" / "a.js").read_text(), "test")
             self.assertIn('href="cases.html"', (directory / "index.html").read_text())
             self.assertIn('"id": "python-hash-v1"', (directory / "cases.html").read_text())
 

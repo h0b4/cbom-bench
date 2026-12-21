@@ -22,35 +22,55 @@ aside h2{padding:12px 9px 6px}
 aside button{display:flex;gap:7px;align-items:center;width:100%;border:0;padding:10px 9px;text-align:left;font-weight:600}
 aside button:hover{background:var(--soft)}
 aside small{margin-left:auto;font:13px var(--mono)}
-aside [aria-pressed=true]{background:color-mix(in srgb,var(--ok) 12%,var(--card));color:var(--blue)}
+[aria-pressed=true]{background:color-mix(in srgb,var(--ok) 12%,var(--card));color:var(--blue)}
 aside [aria-pressed=true] small{color:inherit}
 #mobile{display:none}
 #scope{margin-bottom:5px}
 #question{font-size:19px;line-height:1.25}
 #method{margin-top:6px;color:var(--muted);font-size:14.5px;max-width:88ch}
-.filters{margin:16px 0 12px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
-#map{display:grid;grid-template-columns:repeat(auto-fit,minmax(24px,1fr));gap:5px;margin:10px 0 12px}
-@media(min-width:1050px){
- #map{grid-template-columns:repeat(var(--columns,24),minmax(0,1fr))}
-}
-#map button,.key i{display:grid;place-items:center;background:color-mix(in srgb,currentColor 10%,var(--card));border:1px solid color-mix(in srgb,currentColor 40%,var(--card));height:24px;padding:0;border-radius:5px;font:700 15px/1 var(--mono)}
-#map button{position:relative}
-#map button:hover,#map [aria-pressed=true]{outline:2px solid var(--ink);outline-offset:1px}
-.exact{color:var(--blue)}.extra{color:var(--red)}.missing{color:var(--gold)}.both{color:var(--purple)}
+.choices{margin-top:14px;gap:8px 14px}
+#roles{display:flex}
+#roles button{border-radius:0;font-weight:600}
+#roles button+button{border-left:0}
+#roles button:first-child{border-radius:7px 0 0 7px}
+#roles button:last-child{border-radius:0 7px 7px 0}
+#roles button:only-child{border-radius:7px}
+#meaning{font-size:14px;color:var(--muted)}
+.filters{margin:10px 0 14px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.exact{color:var(--blue)}.extra{color:var(--red)}.missing{color:var(--gold)}.both{color:var(--purple)}.varies{color:var(--ink)}.off{color:var(--muted)}
 .key{display:flex;gap:6px;align-items:center;font-size:13.5px;white-space:nowrap}
-.key i{width:17px;height:17px;font-size:12px}
 .legend{gap:6px 16px}
-#range{margin-left:0}
+.cells i,.key i,#breakdown i{display:grid;place-items:center;font:700 14px/1 var(--mono);border-radius:5px;background:color-mix(in srgb,currentColor 10%,var(--card));border:1px solid color-mix(in srgb,currentColor 40%,var(--card))}
+.key i{width:17px;height:17px;font-size:12px}
+#lanes{margin:8px 0 12px}
+.lane{display:grid;grid-template-columns:minmax(150px,200px) minmax(0,1fr) 44px;align-items:center;gap:12px;padding:4px 0}
+.lane+.lane{border-top:1px solid var(--line)}
+.top+.lane{border-top:0}
+.part{font-size:12.5px;color:var(--muted);padding:14px 0 4px;border-top:1px solid var(--line)}
+.part+.lane{border-top:0}
+.who{font-size:13.5px;font-weight:600;line-height:1.25}
+.who small{display:block;font-weight:400;font-size:12.5px;color:var(--muted)}
+.share{text-align:right;font:600 13px var(--mono)}
+.top .who,.top .share{font:500 12.5px var(--sans);color:var(--muted)}
+.cells{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:4px}
+.cells i{height:22px;cursor:pointer}
+.cells i.off{background:none;border-color:transparent;color:var(--axis)}
+.cells i:hover,.cells i.on{outline:2px solid var(--ink);outline-offset:1px}
+.cells button{height:18px;padding:0;border:0;background:none;font:700 12px/1 var(--mono);color:var(--ink)}
+.cells button:hover{background:var(--soft)}
 #pages{margin-left:auto;display:flex;align-items:center;gap:6px}
 #pages button{padding:4px 10px}
+#notes p{font-size:13.5px;color:var(--muted);margin-top:8px}
 #case{padding:0;overflow:hidden}
 .caseHead,.stage{padding:16px 18px}
-.caseHead{border-bottom:1px solid var(--line);justify-content:space-between}
+.caseHead{justify-content:space-between}
+.stage{border-top:1px solid var(--line)}
 #title{font-size:17px;flex:1;min-width:185px}
 #path{overflow-wrap:anywhere;margin:5px 0 0}
-#siblings{max-width:100%}
+#siblings{max-width:100%;margin-top:10px}
 .step{display:flex;align-items:center;gap:7px;margin:0 0 10px;padding:0;border:0}
 .step b{color:var(--blue);font:600 12px var(--mono)}
+.step span{margin-left:auto;text-transform:none;letter-spacing:0;font-size:13.5px}
 #files{max-width:100%;font-family:var(--mono);font-size:12px;margin:0 0 9px}
 pre{font:13.5px/1.65 var(--mono);margin:0;background:var(--soft);padding:12px;border-radius:8px;overflow:auto;max-height:310px;tab-size:4;color:var(--text)}
 #code span{display:block;white-space:pre-wrap;overflow-wrap:anywhere;padding-left:3em;position:relative;min-height:1.65em}
@@ -58,35 +78,55 @@ pre{font:13.5px/1.65 var(--mono);margin:0;background:var(--soft);padding:12px;bo
 #code .comment{color:var(--muted);font-style:italic}
 #code strong{color:var(--blue)}
 #code mark{background:color-mix(in srgb,var(--ok) 14%,transparent);color:inherit;border-radius:3px}
-.parallel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-block:1px solid var(--line)}
-.parallel .stage+.stage{border-left:1px solid var(--line)}
 .stage p{font-size:14.5px;overflow-wrap:anywhere}
 .stage p+p{margin-top:6px}
 .stage .quiet{margin-top:8px}
-.verified{display:inline-block;min-width:95px;color:var(--muted)}
-#score strong{display:inline-flex;gap:6px;align-items:center;margin-right:12px}
+.verified{display:inline-block;min-width:120px;color:var(--muted)}
 #evidence:not(:empty){margin-top:12px}
+#truth:empty+#evidence{margin-top:0}
 #evidence p{color:var(--muted)}
-#evidence b{color:var(--ink)}
 #evidence table{border-spacing:3px;table-layout:fixed;font-size:13.5px}
 #evidence th{font-weight:600;overflow-wrap:anywhere;padding:4px}
 #evidence thead th{color:var(--muted);font-weight:500}
-#evidence th:last-child{width:38%}
+#evidence thead th:first-child{width:25%}
+#evidence thead th:last-child{width:43%}
 #evidence td{border-radius:4px;padding:5px 7px;background:var(--soft);overflow-wrap:anywhere}
 #evidence td:last-child{color:var(--muted);background:none}
 #evidence .yes{background:color-mix(in srgb,var(--ok) 12%,var(--card));color:var(--blue);font-weight:600}
 #evidence .no{color:var(--muted)}
 #evidence .excluded{background:none;border:1px dashed var(--axis)}
-#evidence .problem{background:color-mix(in srgb,var(--bad) 10%,var(--card));color:var(--red);font-weight:600}
-summary{cursor:pointer;color:var(--blue);font-weight:600}
-#siblings{margin-top:10px}
-#scale{margin-bottom:10px}
+#breakdown table{border-collapse:collapse;font-size:13.5px;width:100%}
+#breakdown th,#breakdown td{padding:5px 3px;text-align:center}
+#breakdown thead th{font-size:12.5px;font-weight:600;vertical-align:bottom;padding-bottom:6px}
+#breakdown thead .group{color:var(--muted);font-weight:500;padding-bottom:4px}
+#breakdown .group span{display:block;border-bottom:1px solid var(--axis);padding-bottom:3px}
+#breakdown tbody tr{border-top:1px solid var(--line)}
+#breakdown tbody th{padding:6px 10px 6px 0;min-width:150px;text-align:left}
+#breakdown td:last-child{text-align:left;font-weight:600;padding-left:12px;min-width:118px}
+#breakdown i{height:26px;min-width:26px;max-width:72px;margin:auto;font-size:13px}
+#breakdown i.silent{background:none;border-color:transparent;color:var(--axis)}
+#breakdown i.unknown{background:none;border:1px dashed var(--axis);color:var(--muted)}
+#breakdown i span{display:none}
+#breakdown .tall thead th:not(.group) span{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap}
+#breakdown .chips,#breakdown .chips tbody{display:block}
+#breakdown .chips thead,#breakdown .chips td.silent{display:none}
+#breakdown .chips tr{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:9px 0}
+#breakdown .chips tbody th{padding:0;flex:1}
+#breakdown .chips tr:after{content:"";order:2;width:100%}
+#breakdown .chips td{order:3;padding:0}
+#breakdown .chips td:last-child{order:1;min-width:0;text-align:right}
+#breakdown .chips i{display:flex;max-width:none;gap:5px;padding:0 7px;height:25px;font-size:12.5px}
+#breakdown .chips i span{display:inline;font-weight:600}
 #sizes [aria-pressed=true],#depth b:last-child{color:var(--blue);background:color-mix(in srgb,var(--ok) 12%,var(--card))}
+#scale{margin-bottom:10px}
 #depth{margin-top:8px;color:var(--muted);font-size:13px}
 #depth b{background:var(--soft);padding:4px 8px;border-radius:6px}
-#twins{border-top:1px solid var(--line)}
-#twins button{margin-left:auto;color:var(--blue);font-weight:600}
-#changes{margin-top:10px;font-size:12px}
+#switchTwin{margin-left:auto;color:var(--blue);font-weight:600}
+#verdicts{margin-top:10px}
+#verdicts p{display:flex;gap:8px}
+#verdicts .verified{flex:none}
+summary{cursor:pointer;color:var(--blue);font-weight:600}
+#changes{margin-top:12px;font-size:13px}
 #changes pre{margin-top:8px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 #changes span{display:block}
 #empty{margin-top:14px}
@@ -94,26 +134,27 @@ summary{cursor:pointer;color:var(--blue);font-weight:600}
 @media(max-width:850px){
  .layout{display:block}aside.card{display:none}#mobile{display:flex;margin-bottom:12px;align-items:center;gap:10px}
  #suite{flex:1;font-weight:600}
- .filters{grid-template-columns:1fr 1fr}.filters input{grid-column:1/-1}
+ .filters{grid-template-columns:1fr 1fr}
+}
+@media(max-width:700px){
+ .lane{grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;padding:8px 0}
+ .lane .cells{grid-column:1/-1;grid-row:2}
+ .lane .share{grid-column:2;grid-row:1}
+ .top{padding-bottom:0}.cells i{height:25px}.cells button{height:26px}
 }
 @media(max-width:560px){
- .parallel{grid-template-columns:1fr}.parallel .stage+.stage{border-left:0;border-top:1px solid var(--line)}
- .caseHead,.stage{padding:14px}.legend{gap:6px 10px}#range{margin:0}
- #map{grid-template-columns:repeat(auto-fit,minmax(27px,1fr))}#map button{height:27px}
- #question{font-size:17px}pre{font-size:12px;padding:9px}#twins button{margin-left:0}
- #evidence table,#evidence tbody{display:block}
- #evidence tr{display:grid;grid-template-columns:1.35fr repeat(3,1fr);gap:4px}
- #evidence th,#evidence td{padding:4px 1px;text-align:center}
- #evidence th:last-child{display:none}
- #evidence td:last-child{grid-column:1/-1;text-align:left;padding:0 0 8px}
+ .caseHead,.stage{padding:14px}.legend{gap:6px 12px}
+ #question{font-size:17px}pre{font-size:12px;padding:9px}#switchTwin{margin-left:0}
+ #evidence table{font-size:13px;border-spacing:2px}#evidence td{padding:5px 4px}
+ #verdicts p{display:block}#verdicts .verified{display:block}
 }
 </style>
 __HEADER__
 <main>
 <header>
   <p class="meta" id="counts"></p>
-  <h1>Inside the benchmark</h1>
-  <p class="purpose">Follow one program from source to score. Each square is a case. Pick one to see where keyword search agrees with the independent verifier and where it goes wrong.</p>
+  <h1>Every case, every scanner</h1>
+  <p class="purpose">Each row is a scanner and each column is a case. Pick a column to read its source, the verified answer and what every scanner reported.</p>
 </header>
 <div class="layout">
   <aside id="menu" class="card" aria-label="Suites"></aside>
@@ -123,17 +164,23 @@ __HEADER__
     <section class="card" id="overview" hidden>
       <p class="meta" id="scope"></p>
       <h2 id="question"></h2><p id="method"></p>
+      <div class="row choices">
+        <div id="roles" role="group" aria-label="What to compare"></div>
+        <span id="meaning"></span>
+      </div>
       <div class="filters">
         <select id="scenario" aria-label="Scenario"></select>
-        <select id="outcome" aria-label="Keyword result"></select>
+        <select id="scanner" aria-label="Scanner"></select>
+        <select id="outcome" aria-label="Result"></select>
         <input type="search" id="search" aria-label="Search algorithm, group or path" placeholder="Algorithm, group or path">
       </div>
       <div class="row legend" id="legend"></div>
-      <div id="map" role="group" aria-label="Choose a case"></div>
-      <div class="row"><span id="range" class="meta" role="status"></span>
+      <div id="lanes"></div>
+      <div class="row" id="pager"><span id="range" class="meta" role="status"></span>
         <div id="pages"><button id="back">Earlier cases</button><button id="next">More cases</button></div>
       </div>
       <p id="empty" hidden>No cases match. <button id="reset">Clear filters</button></p>
+      <div id="notes"></div>
     </section>
     <article class="card" id="case" hidden>
       <div class="caseHead row"><h2 id="title" aria-live="polite"></h2>
@@ -141,7 +188,7 @@ __HEADER__
         <span id="number" class="meta"></span><button id="nextCase" aria-label="Next case">→</button></div>
       </div>
       <div class="stage">
-        <h3 class="step"><b>01</b> Generate source</h3>
+        <h3 class="step"><b>01</b> Source</h3>
         <div id="scale" hidden>
           <div class="row"><small>Same component by repository size</small><div class="row" id="sizes"></div></div>
           <div class="row" id="depth"></div>
@@ -151,31 +198,28 @@ __HEADER__
         <p class="meta" id="path"></p>
         <select id="siblings" aria-label="Related case in the same project"></select>
       </div>
-      <div class="parallel">
-        <div class="stage"><h3 class="step"><b>02</b> Verify independently</h3><div id="truth"></div></div>
-        <div class="stage"><h3 class="step"><b>03</b> Scan source only</h3><div id="claims"></div></div>
-      </div>
-      <div class="stage"><h3 class="step"><b>04</b> Score claims</h3><div id="score"></div><div id="evidence"></div></div>
+      <div class="stage"><h3 class="step"><b>02</b> Verified answer</h3><div id="truth"></div><div id="evidence"></div></div>
+      <div class="stage"><h3 class="step"><b>03</b> Scanner by scanner <span id="tally"></span></h3><div id="breakdown"></div></div>
       <div class="stage" id="twins">
         <div class="row"><h2>One edit, two programs</h2><button id="switchTwin">Open twin →</button></div>
-        <p id="effect" class="quiet"></p><details id="changes" open><summary>Changes from this program to its twin</summary><div id="diff"></div></details>
+        <p id="effect" class="quiet"></p><div id="verdicts"></div>
+        <details id="changes" open><summary>Changes from this program to its twin</summary><div id="diff"></div></details>
       </div>
     </article>
   </div>
 </div>
 __END__
 <footer>Each suite uses its own definition of a case. Unknown decisions stay outside the score.
-A failed scan receives no score. The scanner sees only generated source files.</footer>
+A failed scan is never shown as an empty answer. Scanners see only the generated source files.</footer>
 </main>
-<noscript>Enable JavaScript to explore the cases offline.</noscript>
+<noscript>Enable JavaScript to explore the cases.</noscript>
 <script>
 __THEME__
 const data=__DATA__;
 const $=id=>document.getElementById(id);
 const fmt=n=>n.toLocaleString('en-US');
 const name=id=>data.names[id]||id;
-const list=ids=>ids.map(name).join(', ')||'None';
-const marks={exact:['✓','Exact'],extra:['+','Extra'],missing:['−','Missed'],both:['±','Extra and missed']};
+const marks={exact:['✓','Exact'],extra:['+','Extra claim'],missing:['−','Missed'],both:['±','Extra and missed'],varies:['≈','Exact in some runs'],off:['·','Not run']};
 const forms={
  direct:'Direct call',alias:'Aliased import',wrapper:'Local wrapper',mixed:'Call and decoy comment',
  comment:'Comment only',string:'String only',unused:'Unused import',removed:'Call removed',
@@ -188,6 +232,9 @@ const forms={
 };
 // Reader words for the roles of every suite.
 const roles={present:'In the code',uses:'Called',imports:'Imported',mentions:'Mentioned',provides:'Defined'};
+const nots={present:'Not in the code',uses:'Not called',imports:'Not imported',mentions:'Not mentioned',provides:'Not defined'};
+const meanings={present:'Every algorithm that live code names, run or not.',uses:'Only the algorithms that run from the entry point.',
+ imports:'Every hash the file imports.',mentions:'Every hash the file names only in text.',provides:'Every hash function the file defines.'};
 const effects={equivalent:'The verified answers stay the same.',latent:'The inventory changes while the executed calls stay the same.',
  remove:'One twin makes fewer distinct algorithm calls across its components.',retarget:'The executed algorithms or their owners change.'};
 const reasons={
@@ -206,8 +253,9 @@ const reasons={
  pyca_call:'PyCA takes a hash descriptor and computes the digest.',hashlib_comment:'The constructor is inside a comment. Only the import remains active.',
  pyca_comment:'Every digest operation is commented out.'
 };
-const limit=48;
-let suite,book,rows,selected,loading=0;
+const narrow=matchMedia('(max-width:700px)');
+const waiting={};
+let limit,suite,entry,book,rows,selected,role,picked,order,loading=0;
 function el(tag,text,cls){
  const node=document.createElement(tag);
  node.textContent=text;
@@ -226,26 +274,47 @@ function label(key){
 function title(row){
  if(book.traits){
    const subject=row.path.split('/')[1]?'Component '+row.path.split('/').at(-1):'Application '+fmt(row.index+1);
-   return subject+' · '+row.group;
+   return subject+' · '+row.group.replace(/^\d+/,n=>fmt(Number(n)));
  }
  return label(row.form)+' · '+(suite.id==='python-hash-roles-v1'?'Comment ':'Group ')+name(row.group);
 }
-function result(row){
- const types=new Set(Object.values(row.errors).flatMap(Object.keys));
- return types.size===2?'both':types.values().next().value||'exact';
+function mistakes(row,k){
+ const found=row.claims[k][role][1],truth=row.verified[role],skip=row.unknown?.[role]||[];
+ return {missed:truth.filter(a=>(found[a]||0)<book.scanners[k].runs),
+         extra:Object.keys(found).filter(a=>!truth.includes(a)&&!skip.includes(a))};
 }
-function key(kind,text){
- const item=el('span','','key '+kind);
- item.append(el('i',marks[kind][0]),text);
- return item;
+// One scanner's result on a case, over all its completed runs.
+function result(row,k){
+ const claim=row.claims[k];
+ if(!claim)return 'off';
+ const exact=claim[role][0];
+ if(exact===book.scanners[k].runs)return 'exact';
+ if(exact)return 'varies';
+ const {missed,extra}=mistakes(row,k);
+ return missed.length&&extra.length?'both':missed.length?'missing':'extra';
 }
-$('counts').textContent=data.suites.length+' suites · '+fmt(data.suites.reduce((sum,s)=>sum+s.count,0))+' scored cases · seed '+data.seed;
-options('suite',data.suites.map(s=>[s.id,s.intro[0]+' · '+fmt(s.count)]));
+const exactly=row=>order.filter(k=>row.kinds[k]==='exact').length;
+const ran=row=>order.filter(k=>row.kinds[k]!=='off').length;
+// The part of a label after its first comma says how the scanner was set up.
+function parts(k){
+ const [first,...rest]=book.scanners[k].label.split(', ');
+ return [first,rest.join(', ')];
+}
+function named(k,...details){
+ const [first,detail]=parts(k),small=[detail,...details].filter(Boolean).join(' · ');
+ return small?[first,el('small',small)]:[first];
+}
+{
+ const books=data.suites.flatMap(s=>s.books),seeds=[...new Set(books.map(b=>b.seed))].sort((a,b)=>a-b);
+ $('counts').textContent=[data.suites.length+' suites',fmt(books.reduce((n,b)=>n+b.count,0))+' cases',
+   new Set(books.flatMap(b=>b.scanners)).size+' scanner setups',(seeds.length>1?'seeds ':'seed ')+seeds.join(' and ')].join(' · ');
+}
+options('suite',data.suites.map(s=>[s.id,s.intro[0]+' · '+fmt(s.books[0].count)]));
 for(const s of data.suites){
  const group={'python-hash-v1':'Single files & imports','python-apps-v1':'Applications','python-repo-v1':'At scale'}[s.id];
  if(group)$('menu').append(el('h2',group));
  const button=el('button',s.intro[0]);
- button.append(el('small',fmt(s.count)));
+ button.append(el('small',fmt(s.books[0].count)));
  button.value=s.id;
  button.onclick=()=>chooseSuite(s.id);
  $('menu').append(button);
@@ -254,88 +323,182 @@ $('suite').onchange=()=>chooseSuite($('suite').value);
 function chooseSuite(id){
  if(suite?.id!==id)location.hash=id;
 }
-async function openSuite(id,index){
+const address=(suite,seed)=>suite.id+(seed===suite.books[0].seed?'':'@'+seed);
+// Each book is a script beside this page, so it opens from a folder as well as from a server.
+window.openBook=(key,packed)=>waiting[key]?.(packed);
+function fetchBook(wanted){
+ return new Promise((resolve,reject)=>{
+   const script=document.createElement('script');
+   waiting[wanted.id+'@'+wanted.seed]=resolve;
+   script.onload=()=>script.remove();
+   script.onerror=()=>{script.remove();reject(new Error(wanted.file+' did not load.'))};
+   script.src=wanted.file+'?v='+wanted.version;
+   document.head.append(script);
+ });
+}
+async function openSuite(id,seed,index){
  const ticket=++loading;
- const entry=data.suites.find(s=>s.id===id)||data.suites[0];
- $('suite').value=entry.id;
- for(const b of $('menu').querySelectorAll('button')) b.setAttribute('aria-pressed',b.value===entry.id);
+ const chosen=data.suites.find(s=>s.id===id)||data.suites[0];
+ const wanted=chosen.books.find(b=>b.seed===seed)||chosen.books[0];
+ $('suite').value=chosen.id;
+ for(const b of $('menu').querySelectorAll('button')) b.setAttribute('aria-pressed',b.value===chosen.id);
  $('status').hidden=false;
- $('status').textContent='Opening '+entry.intro[0]+'…';
+ $('status').textContent='Opening '+chosen.intro[0]+'…';
  $('overview').hidden=$('case').hidden=true;
  try{
-   const bytes=Uint8Array.from(atob(entry.data),c=>c.charCodeAt(0));
+   const bytes=Uint8Array.from(atob(await fetchBook(wanted)),c=>c.charCodeAt(0));
    const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
    const unpacked=await new Response(stream).json();
    if(ticket!==loading)return;
-   suite=entry;
+   suite=chosen;
+   entry=wanted;
    book=unpacked;
    const scenarios=new Set();
    for(const [i,r] of book.cases.entries()){
      r.id=i;
-     r.kind=result(r);
+     for(const file in r.source)r.source[file]=book.texts[r.source[file]];
      r.form.split('+').forEach(key=>scenarios.add(key));
-     const ids=[...Object.values(r.verified).flat(),...Object.values(r.claims).flat(),
-                ...Object.keys(r.traits||{}),...Object.values(r.unknown||{}).flat()];
+     const claimed=r.claims.flatMap(c=>Object.values(c||{}).flatMap(([,found])=>Object.keys(found)));
+     const ids=[...new Set([...Object.values(r.verified).flat(),...Object.keys(r.traits||{}),...Object.values(r.unknown||{}).flat(),...claimed])];
      r.search=[r.path,...Object.keys(r.source),r.group,name(r.group),...ids,...ids.map(name)].join(' ').toLowerCase();
    }
-   $('scope').textContent=suite.id+' · '+fmt(suite.count)+(suite.id==='python-repo-v1'?' components':book.traits?' applications':' files');
+   $('scope').textContent=suite.id+' · seed '+entry.seed+' · '+fmt(entry.count)+(suite.id==='python-repo-v1'?' components':book.traits?' applications':' files');
    $('question').textContent=suite.intro[1];
    $('method').textContent=suite.intro[2];
    options('scenario',[['','All scenarios'],...[...scenarios].sort().map(key=>[key,label(key)])]);
-   options('outcome',[['','All results'],...Object.entries(marks).map(([k,v])=>[k,v[1]])]);
+   const answered=book.roles.filter(r=>book.scanners.some(s=>s.roles.includes(r)));
+   $('roles').replaceChildren(...answered.map(r=>{
+     const b=el('button',roles[r]);
+     b.value=r;
+     b.onclick=()=>{const row=rows[selected];picked=r;chooseRole(r);reset(row)};
+     return b;
+   }));
+   chooseRole(answered.includes(picked)?picked:answered[0]);
    $('status').hidden=true;
    $('overview').hidden=false;
-   const start=book.cases.find(r=>['wrapper','all_roles','swapped_provider','pyca_call'].includes(r.form)
-       ||r.form.includes('depth-5')||(book.twins&&book.twins[r.pair].name==='retarget'&&r.kind==='both'&&!r.path.includes('/')));
-   reset(book.cases[index]||start||book.cases[0]);
+   reset(book.cases[index]||telling());
  }catch(error){
-   if(ticket===loading)$('status').textContent='Unable to open the cases. Use a browser with gzip decompression support. '+error.message;
+   if(ticket===loading)$('status').textContent='Unable to open the cases. '+error.message;
  }
 }
+// Open on the case near the start that divides the scanners most, and the shortest of those.
+function telling(){
+ const size=r=>Object.values(r.source).join('').length;
+ const split=r=>Math.min(exactly(r),ran(r)-exactly(r));
+ return book.cases.slice(0,narrow.matches?12:24).sort((a,b)=>split(b)-split(a)||size(a)-size(b))[0];
+}
+function share(cases,k){
+ const seen=cases.filter(r=>r.claims[k]);
+ return seen.length?seen.reduce((n,r)=>n+r.claims[k][role][0],0)/seen.length/book.scanners[k].runs:null;
+}
+function chooseRole(next){
+ role=next;
+ for(const b of $('roles').children)b.setAttribute('aria-pressed',b.value===role);
+ $('meaning').textContent=book.traits||role!=='uses'?meanings[role]:'Every hash the file calls.';
+ // Scanners that saw every case come first, best first. A part of the cases is not the same test.
+ const total={},whole=k=>book.scanners[k].cases===book.cases.length;
+ order=book.scanners.map((_,k)=>k).filter(k=>book.scanners[k].roles.includes(role));
+ for(const k of order)total[k]=share(book.cases,k);
+ order.sort((a,b)=>whole(b)-whole(a)||total[b]-total[a]);
+ for(const row of book.cases)row.kinds=Object.fromEntries(order.map(k=>[k,result(row,k)]));
+ options('scanner',[['','All scanners'],...order.map(k=>[k,book.scanners[k].label])]);
+ outcomes();
+ notes();
+}
+function outcomes(){
+ options('outcome',$('scanner').value===''
+   ?[['','All results'],['split','Scanners disagree'],['none','No scanner exact'],['all','Every scanner exact']]
+   :[['','All results'],...Object.entries(marks).map(([k,v])=>[k,v[1]])]);
+}
+function notes(){
+ const lines=[],names=list=>list.join(' · ');
+ const silent=book.scanners.filter(s=>!s.roles.includes(role)).map(s=>s.label);
+ if(silent.length)lines.push(el('p','No claims about “'+roles[role]+'”: '+names(silent)));
+ const unasked=book.roles.filter(r=>!book.scanners.some(s=>s.roles.includes(r)));
+ if(unasked.length)lines.push(el('p','No scanner here reports: '+names(unasked.map(r=>roles[r]))));
+ if(book.failed.length)lines.push(el('p','No completed run: '+names(book.failed)));
+ for(const other of suite.books){
+   const added=other.scanners.filter(s=>!entry.scanners.includes(s));
+   if(other===entry||!added.length)continue;
+   const line=el('p','Only at '),link=el('a','seed '+other.seed);
+   link.href='#'+address(suite,other.seed);
+   line.append(link,': '+names(added));
+   lines.push(line);
+ }
+ $('notes').replaceChildren(...lines);
+}
 function reset(target){
- $('scenario').value=$('outcome').value=$('search').value='';
+ $('scenario').value=$('scanner').value=$('search').value='';
+ outcomes();
  filter(target);
 }
 function filter(target){
- const query=$('search').value.trim().toLowerCase(), scenario=$('scenario').value, status=$('outcome').value;
- rows=book.cases.filter(r=>(!scenario||r.form.split('+').includes(scenario))&&(!status||r.kind===status)&&r.search.includes(query));
- $('legend').replaceChildren();
- for(const [kind,[,word]] of Object.entries(marks)){
-   const count=rows.filter(row=>row.kind===kind).length;
-   if(count)$('legend').append(key(kind,word+' '+fmt(count)));
- }
- $('case').hidden=!rows.length;
+ const query=$('search').value.trim().toLowerCase(),scenario=$('scenario').value,status=$('outcome').value,scanner=$('scanner').value;
+ const fits=r=>{
+   if(!status)return true;
+   if(scanner!=='')return r.kinds[scanner]===status;
+   const right=exactly(r),seen=ran(r);
+   return status==='all'?right===seen:status==='none'?!right:right>0&&right<seen;
+ };
+ rows=book.cases.filter(r=>(!scenario||r.form.split('+').includes(scenario))&&r.search.includes(query)&&fits(r));
+ $('case').hidden=$('lanes').hidden=$('pager').hidden=$('legend').hidden=!rows.length;
  $('empty').hidden=!!rows.length;
- $('pages').hidden=rows.length<=limit;
  if(rows.length)select(rows.includes(target)?rows.indexOf(target):0);
- else{
-   $('map').replaceChildren();
-   $('range').textContent='0 cases';
- }
 }
 for(const id of ['search','scenario','outcome'])$(id).oninput=()=>filter();
+$('scanner').oninput=()=>{outcomes();filter()};
 $('reset').onclick=()=>reset();
 $('back').onclick=()=>select(Math.floor(selected/limit)*limit-limit);
 $('next').onclick=()=>select(Math.floor(selected/limit)*limit+limit);
 $('prevCase').onclick=()=>select(selected-1);
 $('nextCase').onclick=()=>select(selected+1);
-function drawMap(){
- const first=Math.floor(selected/limit)*limit, last=Math.min(first+limit,rows.length);
- $('range').textContent=fmt(first+1)+'–'+fmt(last)+' of '+fmt(rows.length)+' cases';
- $('back').disabled=!first;
- $('next').disabled=last>=rows.length;
- $('map').replaceChildren();
- $('map').style.setProperty('--columns',last-first>24?Math.ceil((last-first)/2):24);
- for(let i=first;i<last;i++){
-   const r=rows[i], [symbol,word]=marks[r.kind];
-   const button=el('button',symbol,r.kind);
-   button.setAttribute('aria-pressed',i===selected);
-   button.title=title(r)+' · '+word;
-   button.setAttribute('aria-label',fmt(i+1)+' · '+button.title);
-   button.onclick=()=>{select(i);$('map').children[i-first].focus({preventScroll:true})};
-   $('map').append(button);
- }
+const percent=v=>v===null?'–':v<1&&v>=.995?'>99%':v>0&&v<.005?'<1%':Math.round(v*100)+'%';
+function lane(who,right,cls=''){
+ const line=el('div','','lane '+cls),left=el('div','','who'),cells=el('div','','cells');
+ left.append(...who);
+ cells.style.setProperty('--columns',limit);
+ line.append(left,cells,el('div',right,'share'));
+ return [line,cells];
 }
+function drawLanes(){
+ limit=narrow.matches?12:24;
+ const first=Math.floor(selected/limit)*limit,page=rows.slice(first,first+limit);
+ $('range').textContent=fmt(first+1)+'–'+fmt(first+page.length)+' of '+fmt(rows.length)+' cases';
+ $('pages').hidden=rows.length<=limit;
+ $('back').disabled=!first;
+ $('next').disabled=first+limit>=rows.length;
+ const [top,picks]=lane(['Scanner'],'Exact','top');
+ for(const [n,r] of page.entries()){
+   const b=el('button',first+n===selected?'▼':'');
+   b.setAttribute('aria-pressed',first+n===selected);
+   b.title=title(r);
+   b.setAttribute('aria-label','Case '+fmt(first+n+1)+' · '+title(r)+' · '+exactly(r)+' of '+ran(r)+' scanners exact');
+   b.onclick=()=>{select(first+n);$('lanes').querySelectorAll('button')[n].focus({preventScroll:true})};
+   picks.append(b);
+ }
+ const shown=new Set(),lines=[top];
+ for(const k of order){
+   const {cases}=book.scanners[k];
+   if(cases<book.cases.length&&!lines.some(l=>l.className==='part'))lines.push(el('p','Ran on part of the cases','part'));
+   const [line,cells]=lane(named(k,cases<book.cases.length?fmt(cases)+' cases':''),percent(share(rows,k)));
+   for(const [n,r] of page.entries()){
+     const kind=r.kinds[k],cell=el('i',marks[kind][0],kind+(first+n===selected?' on':''));
+     shown.add(kind);
+     cell.title=title(r)+' · '+book.scanners[k].label+' · '+marks[kind][1];
+     cell.setAttribute('aria-hidden','true');
+     cell.onclick=()=>select(first+n);
+     cells.append(cell);
+   }
+   lines.push(line);
+ }
+ $('lanes').replaceChildren(...lines);
+ $('legend').replaceChildren(...Object.keys(marks).filter(k=>shown.has(k)).map(k=>{
+   const item=el('span','','key '+k);
+   item.append(el('i',marks[k][0]),marks[k][1]);
+   return item;
+ }));
+}
+narrow.addEventListener('change',()=>{if(book&&rows.length){drawLanes();fit()}});
 function showCode(){
  const file=$('files').value,source=rows[selected].source[file];
  $('code').replaceChildren();
@@ -353,65 +516,109 @@ function showCode(){
  $('code').scrollTop=0;
 }
 $('files').onchange=showCode;
-function roleLine(container,role,answer){
- const line=el('p','');
- line.append(el('span',role,'verified'),answer);
- container.append(line);
-}
 function answers(row){
- for(const id of ['truth','claims','score','evidence'])$(id).replaceChildren();
- for(const role of book.roles){
-   const expected=row.verified[role], reported=row.claims[role];
-   roleLine($('truth'),roles[role],list(expected));
-   roleLine($('claims'),roles[role],reported?list(reported):'Unscored');
-   if(row.unknown?.[role]?.length)$('truth').append(el('p','Unknown for “'+roles[role]+'” · '+list(row.unknown[role]),'quiet'));
-   if(!reported)continue;
-   const verdict=el('p','');
-   verdict.append(el('span',roles[role],'verified'));
-   const error=row.errors[role];
-   if(!error)verdict.append(el('strong','✓ Exact match','exact'));
-   else{
-     const found=expected.filter(a=>reported.includes(a));
-     if(found.length)verdict.append(el('strong','✓ Found '+list(found),'exact'));
-     if(error.extra)verdict.append(el('strong','+ Extra '+list(error.extra),'extra'));
-     if(error.missing)verdict.append(el('strong','− Missed '+list(error.missing),'missing'));
-   }
-   $('score').append(verdict);
+ for(const id of ['truth','evidence'])$(id).replaceChildren();
+ if(row.traits){matrix(row);return}
+ for(const r of book.roles){
+   const line=el('p','');
+   line.append(el('span',roles[r],'verified'),row.verified[r].map(name).join(', ')||'None');
+   $('truth').append(line);
  }
- $('truth').append(el('p',book.traits?'“In the code” is every algorithm live code names, run or not. “Called” is what the entry point runs.':'The verifier derives each role from the source.','quiet'));
- $('claims').append(el('p',book.traits?'Keyword search reports found anywhere in the text as in the code.':'Keyword search counts SHA-256, SHA-384 and SHA-512 names anywhere as calls.','quiet'));
- if(row.traits)matrix(row);
- else{
-   let note=reasons[row.form];
-   if(suite.id==='python-hash-roles-v1')note='The comment always mentions '+name(row.group)+'. The live call selects '+name(row.form)+'. Both roles count.';
-   if(row.form.endsWith('.provider'))note='This file defines the hash function. Running the file by itself never invokes it.';
-   if(row.form.endsWith('.decoy'))note='The caller imports the other provider. This file still defines a hash function.';
-   if(note)$('evidence').append(el('p',note));
- }
+ let note=reasons[row.form];
+ if(suite.id==='python-hash-roles-v1')note='The comment always mentions '+name(row.group)+'. The live call selects '+name(row.form)+'. Both roles count.';
+ if(row.form.endsWith('.provider'))note='This file defines the hash function. Running the file by itself never invokes it.';
+ if(row.form.endsWith('.decoy'))note='The caller imports the other provider. This file still defines a hash function.';
+ if(note)$('evidence').append(el('p',note));
 }
 function matrix(row){
- const algorithms=new Set([...Object.keys(row.traits),...row.claims.present,...row.verified.present,...row.unknown.present,...row.unknown.uses]);
- if(!algorithms.size)return;
- const table=el('table','');
- table.setAttribute('aria-label','Verified inventory, executed calls and keyword claims by algorithm');
- const head=table.createTHead().insertRow(),body=table.createTBody();
- for(const text of ['Algorithm','In the code','Called','Claimed','Evidence'])head.append(el('th',text));
+ const algorithms=new Set([...Object.keys(row.traits),...Object.values(row.verified).flat(),...Object.values(row.unknown).flat()]);
+ if(!algorithms.size){
+   $('evidence').append(el('p','No cryptography in this code.'));
+   return;
+ }
+ const table=el('table',''),head=table.createTHead().insertRow(),body=table.createTBody();
+ table.setAttribute('aria-label','Verified answer by algorithm');
+ for(const text of ['Algorithm',...book.roles.map(r=>roles[r]),'Where it appears'])head.append(el('th',text));
  for(const a of [...algorithms].sort()){
    const tr=body.insertRow();
    tr.append(el('th',name(a)));
-   for(const role of ['present','uses']){
-     const unknown=row.unknown[role].includes(a),yes=row.verified[role].includes(a);
+   for(const r of book.roles){
+     const unknown=row.unknown[r].includes(a),yes=row.verified[r].includes(a);
      tr.append(el('td',unknown?'?':yes?'Yes':'No',unknown?'excluded':yes?'yes':'no'));
    }
-   const yes=row.claims.present.includes(a),wrong=row.errors.present;
-   const problem=wrong?.extra?.includes(a)||wrong?.missing?.includes(a);
-   tr.append(el('td',yes?'Yes':'No',problem?'problem':row.unknown.present.includes(a)?'excluded':yes?'yes':'no'));
    tr.append(el('td',(row.traits[a]||[]).map(label).join(' · ')));
  }
  $('evidence').append(table);
- if(row.unknown.present.length||row.unknown.uses.length)$('evidence').append(el('p','? means the verifier left this decision unknown. It earns no credit or penalty.','quiet'));
+ if(Object.values(row.unknown).flat().length)$('evidence').append(el('p','? means the verifier left this decision unknown. It earns no credit or penalty.','quiet'));
 }
-
+function verdict(row,k){
+ const kind=row.kinds[k];
+ if(kind==='off')return 'Not run';
+ if(kind==='exact')return 'Exact';
+ if(kind==='varies')return 'Exact in '+row.claims[k][role][0]+' of '+book.scanners[k].runs;
+ const {missed,extra}=mistakes(row,k);
+ return [missed.length&&missed.length+' missed',extra.length&&extra.length+' extra'].filter(Boolean).join(', ');
+}
+// What a scanner said about one algorithm: a class, a mark and the words for them.
+function claim(row,k,a){
+ if(!row.claims[k])return ['silent','','not run'];
+ const runs=book.scanners[k].runs,count=row.claims[k][role][1][a]||0;
+ const part=count&&count<runs?count+'/'+runs:'',some=part?' in '+count+' of '+runs+' runs':'';
+ if(row.unknown?.[role]?.includes(a))return count?['unknown',part||'?','claimed'+some+', not scored']:['silent','·','not claimed'];
+ if(row.verified[role].includes(a))return count===runs?['exact','✓','found']:['missing',part||'−',part?'found'+some:'missed'];
+ return count?['extra',part||'+','false claim'+some]:['silent','·','not claimed'];
+}
+// Rows are scanners. Columns are algorithms: the verified ones first, then the false claims.
+function breakdown(row){
+ const truth=[...row.verified[role]].sort(),skip=row.unknown?.[role]||[];
+ const claimed=[...new Set(order.flatMap(k=>Object.keys(row.claims[k]?.[role][1]||{})))].filter(a=>!truth.includes(a)).sort();
+ const groups=[[roles[role],truth],[nots[role],claimed.filter(a=>!skip.includes(a))],['Not scored',claimed.filter(a=>skip.includes(a))]].filter(g=>g[1].length);
+ $('tally').textContent=exactly(row)+' of '+ran(row)+' exact';
+ const table=el('table',''),head=table.createTHead(),top=head.insertRow(),names=head.insertRow(),body=table.createTBody();
+ table.setAttribute('aria-label','Claims of each scanner by algorithm');
+ top.append(el('td',''));
+ names.append(el('td',''));
+ for(const [text,ids] of groups){
+   const group=el('th','','group');
+   group.colSpan=ids.length;
+   group.append(el('span',text));
+   top.append(group);
+   for(const a of ids){
+     const cell=el('th','');
+     cell.append(el('span',name(a)));
+     names.append(cell);
+   }
+ }
+ top.append(el('td',''));
+ names.append(el('td',''));
+ for(const k of order){
+   const tr=body.insertRow(),who=el('th','','who'),{runs}=book.scanners[k];
+   who.append(...named(k,runs>1?runs+' runs':''));
+   tr.append(who);
+   for(const a of groups.flatMap(g=>g[1])){
+     const [kind,mark,said]=claim(row,k,a),cell=el('td','',kind==='silent'?kind:''),box=el('i',mark,kind);
+     box.title=name(a)+' · '+said;
+     box.append(el('span',name(a)));
+     cell.setAttribute('aria-label',box.title);
+     cell.append(box);
+     tr.append(cell);
+   }
+   tr.append(el('td',verdict(row,k),row.kinds[k]));
+ }
+ $('breakdown').replaceChildren(table);
+ fit();
+}
+// Names stand upright when they get tight, and become chips when the table still would not fit.
+function fit(){
+ const table=$('breakdown').firstChild;
+ if(!table)return;
+ const over=()=>table.scrollWidth>$('breakdown').clientWidth+1;
+ table.className='';
+ if(!narrow.matches&&!over())return;
+ table.className='tall';
+ if(narrow.matches||over())table.className='chips';
+}
+window.addEventListener('resize',fit);
 function twin(row){
  $('twins').hidden=!book.twins;
  if(!book.twins)return;
@@ -419,8 +626,22 @@ function twin(row){
  const peers=book.cases.filter(r=>r.pair===row.pair);
  const owner=r=>r.path.split('/').slice(1).join('/');
  const other=peers.find(r=>r.index!==row.index&&owner(r)===owner(row));
+ $('switchTwin').hidden=!other;
  $('switchTwin').onclick=()=>reset(other);
- $('effect').textContent=effects[pair.name]+(pair.exact?' Keyword search is right about what the code holds in both twins.':' Keyword search misses full credit: it must be right about what the code holds in every case of both twins.');
+ $('effect').textContent=effects[pair.name];
+ // A program counts when every one of its cases is exact in every run.
+ const groups=[['Exact on neither',[]],['Exact on one',[]],['Exact on both',[]]];
+ for(const k of order){
+   const seen=peers.filter(r=>r.claims[k]);
+   if(!seen.length)continue;
+   const right=[0,1].filter(side=>seen.filter(r=>r.index%2===side).every(r=>r.kinds[k]==='exact')).length;
+   groups[right][1].push(book.scanners[k].label);
+ }
+ $('verdicts').replaceChildren(...groups.reverse().filter(g=>g[1].length).map(([text,names])=>{
+   const line=el('p','');
+   line.append(el('span',text,'verified'),el('span',names.join(' · ')));
+   return line;
+ }));
  $('diff').replaceChildren();
  for(const [path,edits] of Object.entries(pair.changes)){
    const pre=el('pre',path+'\n');
@@ -438,7 +659,7 @@ function ladder(row){
    r.path.slice(r.path.indexOf('/'))===row.path.slice(row.path.indexOf('/')));
  $('sizes').replaceChildren();
  for(const item of same){
-   const b=el('button',fmt(parseInt(item.group,10))+' files');
+   const b=el('button',fmt(parseInt(item.group,10))+' files · '+exactly(item)+' of '+ran(item)+' exact');
    b.setAttribute('aria-pressed',item===row);
    b.onclick=()=>reset(item);
    $('sizes').append(b);
@@ -455,14 +676,14 @@ function ladder(row){
 function select(i){
  selected=i;
  const row=rows[i];
- drawMap();
+ drawLanes();
  $('number').textContent=fmt(i+1)+' / '+fmt(rows.length);
  $('prevCase').disabled=i===0;
  $('nextCase').disabled=i===rows.length-1;
  $('title').textContent=title(row);
  const files=Object.keys(row.source);
- const entry=files.find(f=>/^(main\.py|app\.py|index\.js|.*\/Main\.java)$/.test(f));
- if(entry)files.unshift(...files.splice(files.indexOf(entry),1));
+ const start=files.find(f=>/^(main\.py|app\.py|index\.js|.*\/Main\.java)$/.test(f));
+ if(start)files.unshift(...files.splice(files.indexOf(start),1));
  options('files',files.map(f=>[f,f.replace(/^src\/main\/java\/[^/]+\//,'')]));
  $('files').hidden=files.length===1&&row.path===files[0];
  $('path').textContent=row.path+(book.traits?' · '+fmt(files.length)+(files.length===1?' file':' files'):'');
@@ -470,19 +691,20 @@ function select(i){
  const related=row.path.includes('/')?book.cases.filter(r=>r.path.startsWith(root)):[];
  $('siblings').hidden=!related.length;
  if(related.length){
-   options('siblings',related.map(r=>[r.id,r.path.slice(root.length)+' · '+(r.kind==='exact'?'Exact':marks[r.kind][1])]));
+   options('siblings',related.map(r=>[r.id,r.path.slice(root.length)+' · '+exactly(r)+' of '+ran(r)+' exact']));
    $('siblings').value=row.id;
  }
  ladder(row);
  showCode();
  answers(row);
+ breakdown(row);
  twin(row);
- history.replaceState(null,'','#'+suite.id+'/'+row.id);
+ history.replaceState(null,'','#'+address(suite,entry.seed)+'/'+row.id);
 }
 $('siblings').onchange=()=>reset(book.cases[$('siblings').value]);
 function restore(){
- const [id,index]=location.hash.slice(1).split('/');
- openSuite(id,Number(index));
+ const [place,index]=location.hash.slice(1).split('/'),[id,seed]=place.split('@');
+ openSuite(id,Number(seed),Number(index??NaN));
 }
 // The fragment identifies the selected case even after returning to the top.
 document.querySelector('.page-end a[href="#top"]').onclick=event=>{

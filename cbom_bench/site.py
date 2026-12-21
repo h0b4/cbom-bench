@@ -133,9 +133,17 @@ def check(plan):
             raise ValueError("repository must be an https address")
     if not isinstance(plan.get("updated", ""), str):
         raise ValueError("updated must be text")
-    if not isinstance(plan.get("casebook", False), bool):
-        raise ValueError("casebook must be true or false")
-    names = {"cases"} if plan.get("casebook") else set()
+    options = plan.get("casebook", False)
+    if isinstance(options, dict):
+        attempts, labels = options.get("attempts", {}), options.get("labels", {})
+        if (set(options) - {"attempts", "labels"} or not isinstance(attempts, dict) or not isinstance(labels, dict)
+                or not all(isinstance(paths, list) and all(isinstance(path, str) for path in paths) for paths in attempts.values())
+                or not all(isinstance(names, dict) and all(isinstance(name, str) for name in names.values()) for names in labels.values())):
+            raise ValueError("casebook takes attempts, a list of directories for each scanner, "
+                             "and labels, new scanner names for each campaign")
+    elif not isinstance(options, bool):
+        raise ValueError("casebook must be true, false or a table")
+    names = {"cases"} if options else set()
     for entry in plan["pages"]:
         name = entry.get("name") if isinstance(entry, dict) else None
         if not isinstance(name, str) or not NAME.fullmatch(name) or name == "index" or name in names:
@@ -192,7 +200,7 @@ def front(plan, summaries):
     """The front page: what the benchmark is, then one card per comparison."""
     grouped = any("groups" in suite for summary in summaries for suite in summary["suites"].values())
     style = league.STYLE + (league.REPOSITORY_STYLE if grouped else "") + STYLE + navigation.STYLE
-    more = ('<p class="more"><a href="cases.html">Explore every case across all suites →</a></p>'
+    more = ('<p class="more"><a href="cases.html">See every case, scanner by scanner →</a></p>'
             if plan.get("casebook") else "")
     out = [
         '<!doctype html><html lang="en" id="top"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
@@ -224,16 +232,22 @@ def build(output, plan, base=Path(".")):
     """Write the front page and every comparison page. Returns the files written."""
     plan = check(plan)
     summaries = [summary_of(entry["campaigns"], base) for entry in plan["pages"]]
-    tour = casebook.page(list(casebook.catalog()), plan) if plan.get("casebook") else None
+    books = list(casebook.catalog(plan, base)) if plan.get("casebook") else None
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     written = []
     for entry, summary in zip(plan["pages"], summaries):
         written.append(output / f'{entry["name"]}.html')
         written[-1].write_text(league.page(summary, plan=plan, entry=entry))
-    if tour:
+    if books is not None:
+        (output / "cases").mkdir(exist_ok=True)
+        for entry, script in books:
+            written.append(output / entry["file"])
+            written[-1].write_text(script, encoding="utf-8")
+        for old in set((output / "cases").glob("*.js")) - set(written):
+            old.unlink()
         written.append(output / "cases.html")
-        written[-1].write_text(tour, encoding="utf-8")
+        written[-1].write_text(casebook.page([entry for entry, _ in books], plan), encoding="utf-8")
     written.append(output / "index.html")
     written[-1].write_text(front(plan, summaries))
     # Tell GitHub Pages to serve the files as they are.

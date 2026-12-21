@@ -197,34 +197,57 @@ pages.
 
 Add `"casebook": true` at the top level of the site plan and run the same
 `campaign site` command. It writes `cases.html` and adds **Case explorer**
-to the navigation. Each suite in a report links to its seed 42 examples.
-The name `cases` is reserved when the option is on.
+to the navigation. Each suite in a report links to its cases. The name
+`cases` is reserved when the option is on.
 
-The explorer generates a separate public run at seed 42, independently
-verifies every suite and scores the keyword baseline. It includes 130
-individual files, 6,100 applications and 3,790 components in 190 repositories.
-It takes no source or answer from the campaigns on the results page. A
-failed verification or scan stops the build before it writes any pages.
+The explorer shows every case with the claims of every scanner that ran on
+it. The claims are the saved ones of the campaigns in the plan. Building it
+runs no scanner again, apart from the keyword baseline on suites that no
+campaign holds. Each run is scored again from its claims, and a result that
+differs from the saved score stops the build before it writes any pages.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/casebook-dark.png">
   <img src="images/casebook-light.png" width="920"
-       alt="Case explorer showing a real SHA-256 call, an unused SHA-384 import and SHA-512 in a comment. The keyword baseline reports all three as calls.">
+       alt="Case explorer for the Python application suite. Each row is one of eleven scanners, each column is an application, and each square shows whether that scanner was exact, added a claim or missed one.">
 </picture>
 
-Building all ten suites takes several minutes and needs Node.js 18 or newer
-and a JDK 17 or newer. Set `CBOM_BENCH_NODE` and `CBOM_BENCH_JDK` as described
-in [Application suites](suites.md#application-suites) if needed. The resulting
-page is about 13 MB. It works offline in a browser with JavaScript and
-`DecompressionStream` support. It unpacks one suite at a time.
+Each suite opens at its first seed. A later seed is included when a scanner
+ran only there. Scanners in several campaigns at one seed meet on the same
+cases, and a case that a scanner never saw says so.
 
-- **Choose a square** to follow the source through verification, scanning
-  and scoring. Search by algorithm, group or path, or filter by scenario
-  and result. The address bar follows the selected case.
-- **Read the roles** to see what each result covers. An exact square
-  means all scored roles agree. The baseline claims only `present` for
-  projects. A question mark marks a decision outside the score.
-- **Open a twin** to see what changes after a small edit. The diff
+A table in place of `true` takes two optional settings:
+
+```json
+"casebook": {
+  "attempts": {"Semgrep OSS": ["runs/scan/usage/semgrep"]},
+  "labels": {"runs/old": {"model": "Model, first version"}}
+}
+```
+
+`attempts` adds saved `cbom_bench run` directories, or a directory of
+`repeat-NN` attempts, for a suite that no campaign holds. Such a suite is
+generated at seed 42, and an attempt on any other source is refused.
+`labels` renames a scanner of one campaign in the explorer. Two scanners at
+one seed need different names. The text after the first comma is shown as
+the setup of the scanner.
+
+A suite outside the campaigns is generated and verified during the build, so
+the Node.js and JDK requirements of the [application suites](suites.md#application-suites)
+apply to it. Each suite and seed is a script under `cases/` that the browser
+loads when a reader opens it. Publish that directory with the pages. The
+explorer works offline in a browser with JavaScript and `DecompressionStream`
+support.
+
+- **Choose a column** to read the source, the verified answer and the claims
+  of each scanner by algorithm. The address bar follows the selected case.
+- **Switch the question** between what the code holds and what it calls. A
+  scanner that makes no claims about one of them is named below the rows.
+- **Pick a scanner and a result** to see its mistakes, or look for the cases
+  where scanners disagree. The percentages follow the filters.
+- **Compare repeated runs.** `5/7` means that five of seven runs made the
+  claim. A question mark marks a decision outside the score.
+- **Open a twin** to see which scanners stay right after a small edit. The diff
   replaces the unique Java package root with `<project>` in both twins.
 - **Switch repository sizes** to follow the same component as the
   repository grows. The depth diagram counts dependency steps from
